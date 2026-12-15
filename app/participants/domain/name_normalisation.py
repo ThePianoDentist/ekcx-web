@@ -49,6 +49,8 @@ def load_rules(session: Session) -> LoadedRules:
 def build_stored_maps(rules: LoadedRules) -> Tuple[Dict[RiderKey, RiderKey], Dict[str, str]]:
     rider: Dict[RiderKey, RiderKey] = {}
     for row in rules.rider_rows:
+        if row.is_active is False:
+            continue
         raw_key = (normalize_name(row.raw_last_name), normalize_first_name(row.raw_first_name))
         canon = (
             normalize_name(row.canonical_last_name),
@@ -56,7 +58,9 @@ def build_stored_maps(rules: LoadedRules) -> Tuple[Dict[RiderKey, RiderKey], Dic
         )
         if raw_key != canon:
             rider[raw_key] = canon
-    club: Dict[str, str] = {row.raw_name: row.canonical_name for row in rules.club_rows}
+    club: Dict[str, str] = {
+        row.raw_name: row.canonical_name for row in rules.club_rows if row.is_active is not False
+    }
     return rider, club
 
 

@@ -154,6 +154,25 @@ def test_unchecked_stored_rule_dropped_for_refresh():
     assert ("MALPASS", "Jo") not in ignored
 
 
+def test_inactive_stored_rule_skipped_in_maps():
+    rules = LoadedRules(
+        rider_rows=[
+            RiderNameRule(
+                raw_last_name="NICHOLSON",
+                raw_first_name="Hannah",
+                canonical_last_name="MERRINGTON",
+                canonical_first_name="Hannah",
+                category="",
+                source="predefined",
+                is_active=False,
+            )
+        ],
+        club_rows=[],
+    )
+    rider_map, _ = build_stored_maps(rules)
+    assert rider_map == {}
+
+
 def test_rider_context_clubs_include_rounds_per_club():
     # Setup:
     all_results = {

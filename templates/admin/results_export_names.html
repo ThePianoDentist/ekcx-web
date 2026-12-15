@@ -1,0 +1,79 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <title>Admin — Names &amp; teams</title>
+  {% include "head.html" %}
+</head>
+<body>
+  <div id="main">
+    <div id="site_content">
+      <div id="content" style="background-color:white; color:black; padding: 20px">
+        <h1>Edit export — names &amp; teams</h1>
+        <p>
+          <a href="/admin/results/?year={{ year }}">← Back to exports</a>
+          ·
+          <a href="/admin/name-rules/?year={{ year }}">Name rules</a>
+          ·
+          <a href="/admin/results/exports/{{ export_id }}/review?year={{ year }}">Review on upload</a>
+        </p>
+        <p>
+          <strong>{{ filename }}</strong>
+          {% if round_number %} (round {{ round_number }}){% endif %}
+          — ingest: {{ ingest_status }}
+        </p>
+        {% set export_tab = "names" %}
+        {% include "admin/_export_edit_nav.html" %}
+        {% if msg == "saved" %}
+        <p style="color: #15803d;">Saved{% if needs_confirm %} — CSV version updated and season standings refreshed{% else %} — CSV updated{% endif %}.</p>
+        {% endif %}
+        {% if error %}
+        <p style="color: #b91c1c;">{{ error }}</p>
+        {% endif %}
+        <p style="font-size: 0.95em; color: #444;">
+          Fix spelling or undo a normalisation on this file only. For finish order, use the Placements tab.
+        </p>
+        <form method="post" action="/admin/results/exports/{{ export_id }}/names">
+          <input type="hidden" name="year" value="{{ year }}" />
+          <table style="width:100%; border-collapse: collapse; font-size: 0.9em; margin-bottom: 1em;">
+            <thead>
+              <tr style="border-bottom: 2px solid #ddd; text-align: left;">
+                <th style="padding: 4px;">Pos</th>
+                <th style="padding: 4px;">Last name</th>
+                <th style="padding: 4px;">First name</th>
+                <th style="padding: 4px;">Team</th>
+                <th style="padding: 4px;">Note</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in rows %}
+              <tr style="border-bottom: 1px solid #eee;{% if row.name_note %} background: #fffbeb;{% endif %}">
+                <td style="padding: 4px;">{{ row.position }}</td>
+                <td style="padding: 4px;">
+                  <input type="text" name="row_{{ row.index }}_last" value="{{ row.last_name }}" style="width: 100%; min-width: 6em;" />
+                </td>
+                <td style="padding: 4px;">
+                  <input type="text" name="row_{{ row.index }}_first" value="{{ row.first_name }}" style="width: 100%; min-width: 6em;" />
+                </td>
+                <td style="padding: 4px;">
+                  <input type="text" name="row_{{ row.index }}_team" value="{{ row.team }}" style="width: 100%; min-width: 8em;" />
+                </td>
+                <td style="padding: 4px; font-size: 0.85em; color: #555;">{{ row.name_note or "" }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% if needs_confirm %}
+          <p>
+            <label>
+              <input type="checkbox" name="confirm_overwrite" value="yes" />
+              Confirm overwriting standings for this season (required when exports are ingested)
+            </label>
+          </p>
+          {% endif %}
+          <button type="submit">Save changes</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

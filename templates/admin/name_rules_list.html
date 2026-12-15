@@ -1,0 +1,154 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <title>Admin — {{ page_title }}</title>
+  {% include "head.html" %}
+  <style>
+    .rule-switch {
+      position: relative;
+      display: inline-block;
+      width: 46px;
+      height: 26px;
+      vertical-align: middle;
+    }
+    .rule-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .rule-switch .slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background-color: #9ca3af;
+      border-radius: 26px;
+      transition: background-color 0.2s;
+    }
+    .rule-switch .slider::before {
+      position: absolute;
+      content: "";
+      height: 20px;
+      width: 20px;
+      left: 3px;
+      bottom: 3px;
+      background-color: white;
+      border-radius: 50%;
+      transition: transform 0.2s;
+    }
+    .rule-switch input:checked + .slider {
+      background-color: #16a34a;
+    }
+    .rule-switch input:checked + .slider::before {
+      transform: translateX(20px);
+    }
+    .rule-switch input:focus-visible + .slider {
+      outline: 2px solid #0369a1;
+      outline-offset: 2px;
+    }
+    tr.rule-inactive td {
+      background: #f9fafb;
+    }
+    tr.rule-inactive .rule-switch .slider {
+      background-color: #d1d5db;
+    }
+    .status-label {
+      font-size: 0.85em;
+      margin-left: 8px;
+      font-weight: 600;
+    }
+    .status-label.active { color: #15803d; }
+    .status-label.inactive { color: #6b7280; }
+  </style>
+</head>
+<body>
+  <div id="main">
+    <div id="site_content">
+      <div id="content" style="background-color:white; color:black; padding: 20px">
+        <h1>{{ page_title }}</h1>
+        <p>
+          <a href="/">Main site</a>
+          ·
+          <a href="/admin/">Admin home</a>
+          ·
+          <a href="/admin/name-rules/?year={{ year }}">Name normalisation</a>
+          ·
+          <a href="/admin/results/?year={{ year }}">Result exports</a>
+        </p>
+        <p style="margin: 1em 0;">
+          <strong{% if page == "riders" %} style="text-decoration: underline;"{% endif %}><a href="/admin/name-rules/riders?year={{ year }}&active={{ active }}">Riders</a></strong>
+          |
+          <strong{% if page == "teams" %} style="text-decoration: underline;"{% endif %}><a href="/admin/name-rules/teams?year={{ year }}&active={{ active }}">Teams</a></strong>
+        </p>
+        {% if db_error %}
+        <p style="color: #b91c1c;">{{ db_error }}</p>
+        {% endif %}
+        {% if msg == "toggled" %}
+        <p style="color: #15803d;">Rule saved. To update standings, edit names on the linked race and save with season refresh there.</p>
+        {% endif %}
+        {% if error %}
+        <p style="color: #b91c1c;">{{ error }}</p>
+        {% endif %}
+        <form method="get" action="/admin/name-rules/{{ page }}" style="margin-bottom: 1em; display: flex; gap: 1em; flex-wrap: wrap; align-items: center;">
+          <label>Season year:
+            <input type="number" name="year" value="{{ year }}" min="2020" max="2030" />
+          </label>
+          <label>Status:
+            <select name="active">
+              <option value="all" {% if active == "all" %}selected{% endif %}>All</option>
+              <option value="active" {% if active == "active" %}selected{% endif %}>Active only</option>
+              <option value="inactive" {% if active == "inactive" %}selected{% endif %}>Inactive only</option>
+            </select>
+          </label>
+          <button type="submit">Show</button>
+        </form>
+        <p style="font-size: 0.95em; color: #444; max-width: 52em; margin: 0 0 1em;">Disabling does not change past events. Edit them directly.</p>
+        <table style="width:100%; border-collapse: collapse; font-size: 0.95em;">
+          <thead>
+            <tr style="border-bottom: 2px solid #ddd; text-align: left;">
+              <th style="padding: 6px;">Raw</th>
+              <th style="padding: 6px;">Canonical</th>
+              <th style="padding: 6px;">Source</th>
+              <th style="padding: 6px;">Created</th>
+              <th style="padding: 6px;">Races</th>
+              <th style="padding: 6px;">Active</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+            <tr class="{% if not row.is_active %}rule-inactive{% endif %}" style="border-bottom: 1px solid #eee;">
+              <td style="padding: 6px;">{{ row.source }}</td>
+              <td style="padding: 6px;">{{ row.target }}</td>
+              <td style="padding: 6px;">{{ row.source_label }}</td>
+              <td style="padding: 6px;">{{ row.created_at }}</td>
+              <td style="padding: 6px; font-family: ui-monospace, monospace; font-size: 0.9em;">
+                {% if row.touching_exports %}
+                  {% for touch in row.touching_exports %}
+                    <a href="/admin/results/exports/{{ touch.export_id }}/names?year={{ year }}" title="{{ touch.filename }}">{{ touch.link_label }}</a>{% if not loop.last %}, {% endif %}
+                  {% endfor %}
+                {% else %}
+                  —
+                {% endif %}
+              </td>
+              <td style="padding: 6px;">
+                <form method="post" action="/admin/name-rules/{% if page == 'riders' %}rider{% else %}club{% endif %}/{{ row.id }}/toggle" style="margin: 0; display: flex; align-items: center;">
+                  <input type="hidden" name="year" value="{{ year }}" />
+                  <input type="hidden" name="active" value="{{ active }}" />
+                  <input type="hidden" name="list_page" value="{{ page }}" />
+                  <label class="rule-switch" title="{% if row.is_active %}Active — click to deactivate{% else %}Inactive — click to activate{% endif %}">
+                    <input type="checkbox" {% if row.is_active %}checked{% endif %} onchange="this.form.submit()" aria-label="{% if row.is_active %}Deactivate rule{% else %}Activate rule{% endif %}" />
+                    <span class="slider"></span>
+                  </label>
+                  <span class="status-label {% if row.is_active %}active{% else %}inactive{% endif %}">{% if row.is_active %}On{% else %}Off{% endif %}</span>
+                </form>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" style="padding: 12px;">No rules match this filter.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
