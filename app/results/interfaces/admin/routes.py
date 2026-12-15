@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import APIRouter, File, Form, UploadFile
 from sqlalchemy import select
@@ -10,6 +11,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response
 
 from app.db.session import get_session_factory
+from app.events.data.models import Event
 from app.participants.domain.name_normalisation import (
     build_stored_maps_for_refresh,
     load_rules,
@@ -36,6 +38,22 @@ from app.results.domain.ingest_review import (
     validate_confirm,
 )
 from app.results.domain.review_context import build_export_review
+from app.participants.domain.rule_admin import (
+    apply_row_edits_to_csv,
+    csv_rows_for_edit,
+    parse_row_edit_form,
+)
+from app.results.domain.export_placements import (
+    PlacementError,
+    csv_placement_rows,
+    insert_finisher_at_position,
+    remove_finisher_row,
+)
+from app.results.domain.season_refresh import (
+    SeasonRefreshError,
+    save_export_csv_and_refresh,
+    season_has_ingested_exports,
+)
 from app.standings.domain.refresh_from_exports import refresh_season_from_exports
 from app.web.templates import templates
 
@@ -408,5 +426,198 @@ async def upload_submit(
         session.close()
     return RedirectResponse(
         url=f"/admin/results/exports/{export_id}/review?year={year}",
+        status_code=303,
+    )
+
+
+def _export_event_context(session, export: ResultExport):
+    event = export.event
+    if event is None:
+        event = session.get(Event, export.event_id)
+    return event
+
+
+@router.get("/exports/{export_id}/edit")
+async def export_edit_redirect(export_id: int, year: int = 2026):
+    return RedirectResponse(
+        url=f"/admin/results/exports/{export_id}/names?year={year}",
+        status_code=301,
+    )
+
+
+@router.get("/exports/{export_id}/names", response_class=HTMLResponse)
+async def export_names_form(
+    request: Request,
+    export_id: int,
+    year: int = 2026,
+    error: str | None = None,
+    msg: str | None = None,
+):
+    factory = get_session_factory()
+    session = factory()
+    try:
+        export = repository.get_export(session, export_id)
+        if export is None:
+            return Response(status_code=404, content="Not found")
+        rows = csv_rows_for_edit(session, export.csv_text)
+        needs_confirm = (
+            export.ingest_status == INGEST_STATUS_INGESTED
+            or season_has_ingested_exports(session, year)
+        )
+        event = _export_event_context(session, export)
+        return templates.TemplateResponse(
+            request=request,
+            name="admin/results_export_names.html",
+            context={
+                "year": year,
+                "export_id": export_id,
+                "filename": export.filename,
+                "round_number": event.round_number if event else None,
+                "rows": rows,
+                "error": error,
+                "msg": msg,
+                "needs_confirm": needs_confirm,
+                "ingest_status": export.ingest_status,
+            },
+        )
+    finally:
+        session.close()
+
+
+@router.post("/exports/{export_id}/names")
+async def export_names_submit(export_id: int, request: Request, year: int = Form(...)):
+    factory = get_session_factory()
+    session = factory()
+    try:
+        export = repository.get_export(session, export_id)
+        if export is None:
+            return Response(status_code=404, content="Not found")
+        form = await request.form()
+        confirm_overwrite = form.get("confirm_overwrite")
+        edits = parse_row_edit_form(list(form.multi_items()))
+        new_csv = apply_row_edits_to_csv(export.csv_text, edits)
+        save_export_csv_and_refresh(
+            session,
+            export,
+            year,
+            new_csv,
+            confirm_overwrite=str(confirm_overwrite) if confirm_overwrite else None,
+        )
+        session.commit()
+    except SeasonRefreshError as exc:
+        session.rollback()
+        return RedirectResponse(
+            url=f"/admin/results/exports/{export_id}/names?year={year}&error={quote(exc.message)}",
+            status_code=303,
+        )
+    except OperationalError:
+        session.rollback()
+        return RedirectResponse(
+            url=f"/admin/results/exports/{export_id}/names?year={year}&error=Database+not+available",
+            status_code=303,
+        )
+    finally:
+        session.close()
+    return RedirectResponse(
+        url=f"/admin/results/exports/{export_id}/names?year={year}&msg=saved",
+        status_code=303,
+    )
+
+
+@router.get("/exports/{export_id}/placements", response_class=HTMLResponse)
+async def export_placements_form(
+    request: Request,
+    export_id: int,
+    year: int = 2026,
+    error: str | None = None,
+    msg: str | None = None,
+):
+    factory = get_session_factory()
+    session = factory()
+    try:
+        export = repository.get_export(session, export_id)
+        if export is None:
+            return Response(status_code=404, content="Not found")
+        rows = csv_placement_rows(export.csv_text)
+        needs_confirm = (
+            export.ingest_status == INGEST_STATUS_INGESTED
+            or season_has_ingested_exports(session, year)
+        )
+        event = _export_event_context(session, export)
+        return templates.TemplateResponse(
+            request=request,
+            name="admin/results_export_placements.html",
+            context={
+                "year": year,
+                "export_id": export_id,
+                "filename": export.filename,
+                "round_number": event.round_number if event else None,
+                "rows": rows,
+                "ingest_status": export.ingest_status,
+                "needs_confirm": needs_confirm,
+                "error": error,
+                "msg": msg,
+            },
+        )
+    finally:
+        session.close()
+
+
+@router.post("/exports/{export_id}/placements")
+async def export_placements_submit(export_id: int, request: Request, year: int = Form(...)):
+    factory = get_session_factory()
+    session = factory()
+    try:
+        export = repository.get_export(session, export_id)
+        if export is None:
+            return Response(status_code=404, content="Not found")
+        form = await request.form()
+        action = str(form.get("action") or "")
+        confirm_overwrite = form.get("confirm_overwrite")
+        if action == "remove":
+            row_index = int(form.get("row_index"))
+            new_csv = remove_finisher_row(export.csv_text, row_index)
+        elif action == "insert":
+            position = int(form.get("position"))
+            new_csv = insert_finisher_at_position(
+                export.csv_text,
+                position,
+                last_name=str(form.get("last_name") or ""),
+                first_name=str(form.get("first_name") or ""),
+                team=str(form.get("team") or ""),
+            )
+        else:
+            raise PlacementError("Unknown action.")
+        save_export_csv_and_refresh(
+            session,
+            export,
+            year,
+            new_csv,
+            confirm_overwrite=str(confirm_overwrite) if confirm_overwrite else None,
+        )
+        session.commit()
+    except (PlacementError, ValueError) as exc:
+        session.rollback()
+        message = exc.message if isinstance(exc, PlacementError) else str(exc)
+        return RedirectResponse(
+            url=f"/admin/results/exports/{export_id}/placements?year={year}&error={quote(message)}",
+            status_code=303,
+        )
+    except SeasonRefreshError as exc:
+        session.rollback()
+        return RedirectResponse(
+            url=f"/admin/results/exports/{export_id}/placements?year={year}&error={quote(exc.message)}",
+            status_code=303,
+        )
+    except OperationalError:
+        session.rollback()
+        return RedirectResponse(
+            url=f"/admin/results/exports/{export_id}/placements?year={year}&error=Database+not+available",
+            status_code=303,
+        )
+    finally:
+        session.close()
+    return RedirectResponse(
+        url=f"/admin/results/exports/{export_id}/placements?year={year}&msg=saved",
         status_code=303,
     )

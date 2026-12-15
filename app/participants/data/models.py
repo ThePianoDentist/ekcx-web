@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import TYPE_CHECKING, List, Optional
 
-from sqlalchemy import Date, DateTime, ForeignKey, Index, Integer, String, text
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -154,6 +154,13 @@ class RiderNameRule(Base):
         nullable=False,
         server_default=text("(datetime('now'))"),
     )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=text("1"),
+    )
+    deactivated_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
     event: Mapped[Optional["Event"]] = relationship()
 
@@ -173,3 +180,10 @@ class ClubNameRule(Base):
         nullable=False,
         server_default=text("(datetime('now'))"),
     )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=text("1"),
+    )
+    deactivated_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)

@@ -1,0 +1,5 @@
+<p style="margin: 0.5em 0 1em;">
+  <strong{% if export_tab == "placements" %} style="text-decoration: underline;"{% endif %}><a href="/admin/results/exports/{{ export_id }}/placements?year={{ year }}">Placements</a></strong>
+  |
+  <strong{% if export_tab == "names" %} style="text-decoration: underline;"{% endif %}><a href="/admin/results/exports/{{ export_id }}/names?year={{ year }}">Names &amp; teams</a></strong>
+</p>

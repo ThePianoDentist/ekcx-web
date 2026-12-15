@@ -18,6 +18,8 @@
           ·
           <a href="/admin/results/upload?year={{ year }}">Upload file</a>
           ·
+          <a href="/admin/name-rules/?year={{ year }}">Name rules</a>
+          ·
           <form method="post" action="/admin/logout" style="display: inline; margin: 0;">
             <button type="submit" style="background: none; border: none; color: #0369a1; cursor: pointer; padding: 0; font: inherit; text-decoration: underline;">Log out</button>
           </form>
@@ -74,6 +76,10 @@
               <td style="padding: 6px;">
                 {% if row.export_id and row.ingest_status == "pending_review" %}
                 <a href="/admin/results/exports/{{ row.export_id }}/review?year={{ year }}">Review</a>
+                {% elif row.export_id %}
+                <a href="/admin/results/exports/{{ row.export_id }}/placements?year={{ year }}">Placements</a>
+                ·
+                <a href="/admin/results/exports/{{ row.export_id }}/names?year={{ year }}">Names</a>
                 {% endif %}
               </td>
             </tr>

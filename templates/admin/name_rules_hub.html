@@ -1,0 +1,27 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <title>Admin — Name normalisation</title>
+  {% include "head.html" %}
+</head>
+<body>
+  <div id="main">
+    <div id="site_content">
+      <div id="content" style="background-color:white; color:black; padding: 20px">
+        <h1>Name normalisation</h1>
+        <p>
+          <a href="/">Main site</a>
+          ·
+          <a href="/admin/">Admin home</a>
+          ·
+          <a href="/admin/results/?year={{ year }}">Result exports</a>
+        </p>
+        <ul style="line-height: 2; font-size: 1.05em;">
+          <li><a href="/admin/name-rules/riders?year={{ year }}">Rider name rules</a> — merges across rounds (e.g. nickname → canonical)</li>
+          <li><a href="/admin/name-rules/teams?year={{ year }}">Team name rules</a> — club/team string normalisation</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
