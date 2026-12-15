@@ -10,7 +10,13 @@ CURRENT_DB_STANDINGS_FROM_YEAR = 2026
 
 def is_staging_site() -> bool:
     raw = os.environ.get("EKCX_STAGING", "").strip().lower()
-    return raw in ("1", "true", "yes")
+    if raw in ("1", "true", "yes"):
+        return True
+    if raw in ("0", "false", "no"):
+        return False
+    # VPS dev unit sets EKCX_DB_PATH but sometimes omits EKCX_STAGING.
+    db_path = os.environ.get("EKCX_DB_PATH", "").replace("\\", "/")
+    return "/ekcx-dev/" in db_path
 
 
 def default_standings_source(year: int) -> str:

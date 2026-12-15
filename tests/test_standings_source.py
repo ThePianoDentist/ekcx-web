@@ -41,6 +41,10 @@ def test_staging_defaults_2026_to_database(monkeypatch):
 
     monkeypatch.setenv("EKCX_STAGING", "1")
     assert default_standings_source(2026) == "db"
+
+    monkeypatch.delenv("EKCX_STAGING", raising=False)
+    monkeypatch.setenv("EKCX_DB_PATH", "/home/jdog/ekcx-dev/var/ekcx.sqlite3")
+    assert default_standings_source(2026) == "db"
     assert default_standings_source(2025) == "static"
     assert resolve_standings_source(2026, None) == "db"
     assert resolve_standings_source(2026, "static") == "static"
