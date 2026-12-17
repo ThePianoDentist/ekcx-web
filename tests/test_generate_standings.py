@@ -221,12 +221,24 @@ class TestDetermineCategoryFromFilename:
         assert determine_category_from_filename("Under 12-r1-.xlsx") == "u12"
         assert determine_category_from_filename("U12-r1-.xlsx") == "u12"
         assert determine_category_from_filename("EKCX 2025 Under 12-r1-.xlsx") == "u12"
+        assert (
+            determine_category_from_filename(
+                "2026-12-13-EKCX 2026 Lydden R4 Under12-r1-.xlsx"
+            )
+            == "u12"
+        )
     
     def test_under_16(self):
         """Test detection of under 16 category."""
         assert determine_category_from_filename("Under 16-r2-.xlsx") == "youth"
         assert determine_category_from_filename("U16-r2-.xlsx") == "youth"
         assert determine_category_from_filename("EKCX 2025 Under 16-r2-.xlsx") == "youth"
+        assert (
+            determine_category_from_filename(
+                "2026-12-13-EKCX 2026 Lydden R4 Youth-r3-.xlsx"
+            )
+            == "youth"
+        )
     
     def test_v40(self):
         """Test detection of V40 category."""
