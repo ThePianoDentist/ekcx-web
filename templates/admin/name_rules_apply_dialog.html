@@ -1,0 +1,150 @@
+<dialog id="name-rules-apply-dialog" class="name-rules-dialog" {% if dialog_open %}data-open="true"{% endif %}>
+  <form method="post" action="/admin/name-rules/{{ page }}/apply" class="name-rules-apply-form">
+    <input type="hidden" name="year" value="{{ year }}" />
+    <input type="hidden" name="active" value="{{ active }}" />
+    <input type="hidden" name="intent" value="{{ apply_intent }}" />
+    {% if apply_rule_id %}
+    <input type="hidden" name="rule_id" value="{{ apply_rule_id }}" />
+    {% endif %}
+    {% if page == "riders" %}
+    <input type="hidden" name="raw_last_name" value="{{ apply_form.raw_last_name }}" />
+    <input type="hidden" name="raw_first_name" value="{{ apply_form.raw_first_name }}" />
+    <input type="hidden" name="canonical_last_name" value="{{ apply_form.canonical_last_name }}" />
+    <input type="hidden" name="canonical_first_name" value="{{ apply_form.canonical_first_name }}" />
+    <input type="hidden" name="reason" value="{{ apply_form.reason | default('', true) }}" />
+  <input type="hidden" name="intended_active" value="{{ apply_form.intended_active | default('true', true) }}" />
+    {% else %}
+    <input type="hidden" name="raw_name" value="{{ apply_form.raw_name }}" />
+    <input type="hidden" name="canonical_name" value="{{ apply_form.canonical_name }}" />
+    <input type="hidden" name="intended_active" value="{{ apply_form.intended_active | default('true', true) }}" />
+    {% endif %}
+    <header>
+      <h2 style="margin: 0 0 0.5em; font-size: 1.15em;">{{ apply_action }}</h2>
+      <p style="margin: 0 0 1em; font-size: 0.9em; color: #444; max-width: 42em;">
+        Selected races are rebuilt from the <strong>original upload (v1)</strong> with all active merge rules applied.
+        Manual name edits on those files after upload will be lost. Uncheck rounds to leave their CSV unchanged.
+      </p>
+    </header>
+    {% if apply_rows %}
+    <table class="apply-rounds-table" style="width:100%; border-collapse: collapse; font-size: 0.9em; margin-bottom: 1em;">
+      <thead>
+        <tr style="border-bottom: 2px solid #ddd; text-align: left;">
+          <th style="padding: 6px; width: 2.5em;">Update</th>
+          <th style="padding: 6px;">Race</th>
+          <th style="padding: 6px;">Team</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in apply_rows %}
+        <tr style="border-bottom: 1px solid #eee;">
+          <td style="padding: 6px; text-align: center;">
+            <input type="checkbox" name="export_ids" value="{{ row.export_id }}" checked class="export-id-cb" />
+          </td>
+          <td style="padding: 6px; font-family: ui-monospace, monospace;">
+            <span title="{{ row.filename }}">{{ row.link_label }}</span>
+          </td>
+          <td style="padding: 6px;">{{ row.teams_display }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p style="margin: 0 0 1em; color: #6b7280;">No ingested races in {{ year }} contain this name. The rule will be saved without changing any export files.</p>
+    {% endif %}
+    {% if require_overwrite %}
+    <p style="margin: 0 0 1em;">
+      <label>
+        <input type="checkbox" name="confirm_overwrite" value="yes" class="confirm-overwrite-cb" />
+        Confirm overwriting season standings from updated race files
+      </label>
+    </p>
+    {% endif %}
+    <footer style="display: flex; gap: 0.75em; flex-wrap: wrap; justify-content: flex-end; margin-top: 0.5em;">
+      <button type="button" class="dialog-cancel">Cancel</button>
+      <button type="submit" class="dialog-submit primary-btn">
+        {% if apply_rows %}Update selected races{% else %}Save rule only{% endif %}
+      </button>
+    </footer>
+  </form>
+</dialog>
+<style>
+  .name-rules-dialog {
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    padding: 1.25em 1.5em;
+    max-width: min(640px, 92vw);
+    box-shadow: 0 12px 40px rgba(0,0,0,0.15);
+  }
+  .name-rules-dialog::backdrop {
+    background: rgba(0,0,0,0.35);
+  }
+  .name-rules-dialog .primary-btn {
+    background: #0369a1;
+    color: white;
+    border: none;
+    padding: 8px 14px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .name-rules-dialog .primary-btn:disabled {
+    background: #9ca3af;
+    cursor: not-allowed;
+  }
+  .name-rules-dialog .dialog-cancel {
+    background: #f3f4f6;
+    border: 1px solid #d1d5db;
+    padding: 8px 14px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .add-rule-form {
+    display: grid;
+    gap: 0.5em 1em;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    align-items: end;
+    margin-bottom: 1.5em;
+    padding: 1em;
+    background: #f9fafb;
+    border-radius: 6px;
+    border: 1px solid #e5e7eb;
+  }
+  .add-rule-form label {
+    display: flex;
+    flex-direction: column;
+    font-size: 0.85em;
+    gap: 4px;
+  }
+  .add-rule-form input[type="text"] {
+    padding: 6px 8px;
+  }
+</style>
+<script>
+(function () {
+  const dialog = document.getElementById("name-rules-apply-dialog");
+  if (!dialog) return;
+  const form = dialog.querySelector(".name-rules-apply-form");
+  const submitBtn = dialog.querySelector(".dialog-submit");
+  const cancelBtn = dialog.querySelector(".dialog-cancel");
+  const exportCbs = () => Array.from(dialog.querySelectorAll(".export-id-cb"));
+  const confirmCb = dialog.querySelector(".confirm-overwrite-cb");
+
+  function syncSubmit() {
+    const rows = exportCbs();
+    const anySelected = rows.length === 0 || rows.some((cb) => cb.checked);
+    const needConfirm = !!confirmCb;
+    const confirmOk = !needConfirm || !rows.some((cb) => cb.checked) || (confirmCb && confirmCb.checked);
+    if (submitBtn) submitBtn.disabled = !anySelected || !confirmOk;
+  }
+
+  exportCbs().forEach((cb) => cb.addEventListener("change", syncSubmit));
+  if (confirmCb) confirmCb.addEventListener("change", syncSubmit);
+  syncSubmit();
+
+  if (dialog.dataset.open === "true") {
+    if (typeof dialog.showModal === "function") dialog.showModal();
+  }
+
+  cancelBtn?.addEventListener("click", () => dialog.close());
+
+})();
+</script>
