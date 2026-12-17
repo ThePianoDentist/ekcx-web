@@ -54,6 +54,15 @@ class CsvEditRow:
     name_note: Optional[str]
 
 
+def _rider_rule_is_identity_noop(rule: RiderNameRule) -> bool:
+    """Raw spelling equals canonical; not applied by build_stored_maps."""
+    raw_last = normalize_name(rule.raw_last_name)
+    raw_first = normalize_first_name(rule.raw_first_name)
+    canon_last = normalize_name(rule.canonical_last_name)
+    canon_first = normalize_first_name(rule.canonical_first_name)
+    return raw_last.upper() == canon_last.upper() and raw_first.upper() == canon_first.upper()
+
+
 def _rider_rule_matches_csv(rule: RiderNameRule, names) -> bool:
     raw_last = normalize_name(rule.raw_last_name)
     raw_first = normalize_first_name(rule.raw_first_name)
@@ -130,6 +139,8 @@ def list_rules(
         clubs = []
 
     for rule in riders:
+        if _rider_rule_is_identity_noop(rule):
+            continue
         if active_filter == "active" and not rule.is_active:
             continue
         if active_filter == "inactive" and rule.is_active:

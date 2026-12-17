@@ -17,13 +17,11 @@ def test_hannah_nicholson_is_marital_not_typo():
     assert reason == NormalisationReason.MARITAL
 
 
-def test_predefined_rider_rules_get_a_reason():
+def test_predefined_rider_rules_are_merges_with_reason():
     for raw, canon, _category in PREDEFINED_RIDER_RULES:
+        assert raw[0].upper() != canon[0].upper() or raw[1].upper() != canon[1].upper()
         reason = infer_rider_normalisation_reason(raw[0], raw[1], canon[0], canon[1])
-        if raw[0].upper() == canon[0].upper() and raw[1].upper() == canon[1].upper():
-            assert reason is None
-        else:
-            assert reason in NormalisationReason
+        assert reason in NormalisationReason
 
 
 def test_nickname_and_typo_examples():
