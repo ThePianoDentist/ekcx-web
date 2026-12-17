@@ -10,9 +10,14 @@ def determine_category_from_filename(filename: str) -> str:
 
     if "elite female" in filename_lower or "women" in filename_lower:
         return "womens"
-    if "under 12" in filename_lower or "u12" in filename_lower:
+    if "under 12" in filename_lower or "under12" in filename_lower or "u12" in filename_lower:
         return "u12"
-    if "under 16" in filename_lower or "u16" in filename_lower:
+    if (
+        "under 16" in filename_lower
+        or "under16" in filename_lower
+        or "u16" in filename_lower
+        or "youth" in filename_lower
+    ):
         return "youth"
     if (
         "masters 50" in filename_lower
