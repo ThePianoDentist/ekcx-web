@@ -439,6 +439,20 @@ def set_rider_rule_active(session: Session, rule_id: int, is_active: bool) -> Ri
     return rule
 
 
+def set_rider_rule_reason(
+    session: Session, rule_id: int, reason: str | None
+) -> RiderNameRule | None:
+    rule = session.get(RiderNameRule, rule_id)
+    if rule is None:
+        return None
+    parsed = parse_normalisation_reason(reason)
+    if parsed is None:
+        return None
+    rule.reason = parsed.value
+    session.flush()
+    return rule
+
+
 def set_club_rule_active(session: Session, rule_id: int, is_active: bool) -> ClubNameRule | None:
     rule = session.get(ClubNameRule, rule_id)
     if rule is None:
