@@ -32,6 +32,19 @@ def latest_uploaded_round(session: Session, year: int) -> Optional[int]:
     return int(value)
 
 
+def prior_uploaded_round(session: Session, year: int, before_round: int) -> Optional[int]:
+    """Latest round before ``before_round`` that has at least one stored export."""
+    value = session.scalar(
+        select(func.max(Event.round_number))
+        .select_from(Event)
+        .join(ResultExport, ResultExport.event_id == Event.id)
+        .where(Event.year == year, Event.round_number < before_round)
+    )
+    if value is None:
+        return None
+    return int(value)
+
+
 def exports_for_event(session: Session, event_id: int) -> list[ResultExport]:
     return list(
         session.scalars(select(ResultExport).where(ResultExport.event_id == event_id))

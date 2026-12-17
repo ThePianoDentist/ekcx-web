@@ -213,9 +213,49 @@ def test_upload_form_defaults_to_the_round_after_the_latest(client: TestClient):
     explicit = client.get("/admin/results/upload?year=2026&round_number=1")
     # Check:
     assert 'name="round_number" value="1"' in empty.text
-    assert 'name="round_number" value="3"' in after_one_category.text
+    assert 'name="round_number" value="2"' in after_one_category.text
     assert "btn-upload" in after_one_category.text
     assert 'name="round_number" value="1"' in explicit.text
+
+
+def test_upload_form_stays_on_partial_round(client: TestClient):
+    factory = db_session.create_session_factory()
+    round3_files = (
+        "round3_women.csv",
+        "round3_u12.csv",
+        "round3_youth.csv",
+        "round3_v50.csv",
+        "round3_v40.csv",
+        "round3_men.csv",
+    )
+    with factory() as session:
+        event3 = Event(year=2026, round_number=3, name="Round 3", status="completed")
+        event4 = Event(year=2026, round_number=4, name="Round 4", status="completed")
+        session.add(event3)
+        session.add(event4)
+        session.flush()
+        for name in round3_files:
+            session.add(
+                ResultExport(
+                    event_id=event3.id,
+                    filename=name,
+                    csv_text=_CSV,
+                    ingest_status="ingested",
+                )
+            )
+        session.commit()
+
+    for filename in ("round4_u12.csv", "round4_v50.csv"):
+        response = client.post(
+            "/admin/results/upload",
+            data={"year": "2026", "round_number": "4"},
+            files={"file": (filename, _CSV.encode(), "text/csv")},
+            follow_redirects=False,
+        )
+        assert response.status_code == 303
+
+    page = client.get("/admin/results/upload?year=2026")
+    assert 'name="round_number" value="4"' in page.text
 
 
 def test_upload_rejects_second_file_for_the_same_race(client: TestClient):
