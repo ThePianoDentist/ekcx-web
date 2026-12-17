@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.participants.data.models import ClubNameRule, RiderNameRule
+from app.participants.domain.normalisation_reason import infer_rider_normalisation_reason
 from scripts.generate_standings_2025 import (
     choose_team_target,
     normalize_first_name,
@@ -20,6 +21,15 @@ from scripts.generate_standings_2025 import (
 )
 
 RiderKey = Tuple[str, str]
+
+
+def _apply_inferred_reason(
+    rule: RiderNameRule,
+    raw: RiderKey,
+    canon: RiderKey,
+) -> None:
+    inferred = infer_rider_normalisation_reason(raw[0], raw[1], canon[0], canon[1])
+    rule.reason = inferred.value if inferred is not None else None
 
 
 @dataclass
@@ -411,17 +421,18 @@ def upsert_accepted_suggestions(
                 existing.canonical_last_name = canon[0]
                 existing.canonical_first_name = canon[1]
                 existing.source = source
+                _apply_inferred_reason(existing, raw, canon)
             else:
-                session.add(
-                    RiderNameRule(
-                        raw_last_name=raw[0],
-                        raw_first_name=raw[1],
-                        canonical_last_name=canon[0],
-                        canonical_first_name=canon[1],
-                        category="",
-                        source=source,
-                    )
+                row = RiderNameRule(
+                    raw_last_name=raw[0],
+                    raw_first_name=raw[1],
+                    canonical_last_name=canon[0],
+                    canonical_first_name=canon[1],
+                    category="",
+                    source=source,
                 )
+                _apply_inferred_reason(row, raw, canon)
+                session.add(row)
         else:
             raw_name, canon_name = pair
             existing = session.scalar(
@@ -477,6 +488,7 @@ def upsert_reversed_stored_rules(
                 existing.canonical_last_name = canon[0]
                 existing.canonical_first_name = canon[1]
                 existing.source = source
+                _apply_inferred_reason(existing, raw, canon)
         else:
             raw_name, canon_name = pair
             existing = session.scalar(
@@ -507,17 +519,18 @@ def upsert_rules_from_maps(
             existing.canonical_last_name = canon[0]
             existing.canonical_first_name = canon[1]
             existing.source = source
+            _apply_inferred_reason(existing, raw, canon)
         else:
-            session.add(
-                RiderNameRule(
-                    raw_last_name=raw[0],
-                    raw_first_name=raw[1],
-                    canonical_last_name=canon[0],
-                    canonical_first_name=canon[1],
-                    category="",
-                    source=source,
-                )
+            row = RiderNameRule(
+                raw_last_name=raw[0],
+                raw_first_name=raw[1],
+                canonical_last_name=canon[0],
+                canonical_first_name=canon[1],
+                category="",
+                source=source,
             )
+            _apply_inferred_reason(row, raw, canon)
+            session.add(row)
 
     for raw_name, canonical_name in team_map.items():
         existing = session.scalar(

@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.participants.data.models import ClubNameRule, RiderNameRule
 from app.participants.domain.name_normalisation import build_stored_maps, load_rules
+from app.participants.domain.normalisation_reason import parse_normalisation_reason
 from app.results.data import repository
 from app.results.data.models import ResultExport
 from app.results.data.repository import INGEST_STATUS_INGESTED
@@ -333,7 +334,8 @@ def create_or_update_rider_rule(
             RiderNameRule.event_id.is_(None),
         )
     )
-    reason_clean = reason.strip() if reason and reason.strip() else None
+    parsed = parse_normalisation_reason(reason)
+    reason_clean = parsed.value if parsed else None
     if existing:
         existing.canonical_last_name = canon_last
         existing.canonical_first_name = canon_first

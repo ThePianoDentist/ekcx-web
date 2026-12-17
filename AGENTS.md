@@ -8,6 +8,7 @@ When editing AGENTS.md: stay very concise. No fluff, examples, or restating othe
 - Files <1000 lines (ideally <500); suggest splits.
 - Favour simplicity; avoid complex language features.
 - Comments explain *why*, never *what*.
+- **Imports:** module top only (after `from __future__` / stdlib / third-party / local groups). No imports inside functions, methods, or class bodies unless avoiding a documented circular-import cycle—and then fix the cycle or comment why at the import site.
 
 ## Testing
 

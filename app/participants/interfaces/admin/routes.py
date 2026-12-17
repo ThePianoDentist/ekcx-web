@@ -26,6 +26,10 @@ from app.participants.domain.rule_apply import (
     set_rider_rule_active,
 )
 from app.participants.data.models import ClubNameRule, RiderNameRule
+from app.participants.domain.normalisation_reason import (
+    normalisation_reason_choices,
+    parse_normalisation_reason,
+)
 from app.results.domain.season_refresh import SeasonRefreshError
 from app.web.templates import templates
 
@@ -54,6 +58,8 @@ def _render_rules_list(
     apply_rows: list | None = None,
     apply_form: dict | None = None,
     require_overwrite: bool = False,
+    expand_add_rule: bool = False,
+    add_form_draft: dict | None = None,
 ):
     kind = "rider" if page == "riders" else "club"
     title = "Rider name rules" if page == "riders" else "Team name rules"
@@ -86,6 +92,9 @@ def _render_rules_list(
             "apply_rows": apply_rows or [],
             "apply_form": apply_form or {},
             "require_overwrite": require_overwrite,
+            "expand_add_rule": expand_add_rule,
+            "add_form_draft": add_form_draft or {},
+            "normalisation_reason_choices": normalisation_reason_choices(),
         },
     )
 
@@ -201,6 +210,32 @@ async def riders_apply_preview(
                     active=active,
                     msg=None,
                     error="Raw and canonical rider names are required.",
+                    expand_add_rule=True,
+                    add_form_draft={
+                        "raw_last_name": raw_last_name or "",
+                        "raw_first_name": raw_first_name or "",
+                        "canonical_last_name": canonical_last_name or "",
+                        "canonical_first_name": canonical_first_name or "",
+                        "reason": reason or "",
+                    },
+                )
+            parsed_reason = parse_normalisation_reason(reason)
+            if parsed_reason is None:
+                return _render_rules_list(
+                    request,
+                    page="riders",
+                    year=year,
+                    active=active,
+                    msg=None,
+                    error="Select a reason for this merge (typo, nickname, or marital name change).",
+                    expand_add_rule=True,
+                    add_form_draft={
+                        "raw_last_name": raw_last_name or "",
+                        "raw_first_name": raw_first_name or "",
+                        "canonical_last_name": canonical_last_name or "",
+                        "canonical_first_name": canonical_first_name or "",
+                        "reason": reason or "",
+                    },
                 )
             apply_rows = list_exports_for_rider_rule_apply(
                 session,
@@ -215,7 +250,7 @@ async def riders_apply_preview(
                 "raw_first_name": raw_first_name,
                 "canonical_last_name": canonical_last_name,
                 "canonical_first_name": canonical_first_name,
-                "reason": reason or "",
+                "reason": parsed_reason.value,
                 "intended_active": "true",
             }
             raw_display = f"{raw_last_name}, {raw_first_name}"
@@ -283,13 +318,19 @@ async def riders_apply(
             if rule is None:
                 return Response(status_code=404, content="Not found")
         else:
+            parsed_reason = parse_normalisation_reason(reason)
+            if parsed_reason is None:
+                return RedirectResponse(
+                    url=f"{base}&error=Select+a+reason+for+this+merge",
+                    status_code=303,
+                )
             create_or_update_rider_rule(
                 session,
                 raw_last_name=raw_last_name,
                 raw_first_name=raw_first_name,
                 canonical_last_name=canonical_last_name,
                 canonical_first_name=canonical_first_name,
-                reason=reason,
+                reason=parsed_reason.value,
                 is_active=True,
             )
         result = apply_rule_change(
@@ -367,6 +408,11 @@ async def teams_apply_preview(
                     active=active,
                     msg=None,
                     error="Raw and canonical team names are required.",
+                    expand_add_rule=True,
+                    add_form_draft={
+                        "raw_name": raw_name or "",
+                        "canonical_name": canonical_name or "",
+                    },
                 )
             apply_rows = list_exports_for_club_rule_apply(
                 session,

@@ -27,6 +27,8 @@ from app.users.domain.auth import hash_password, normalize_email
 ADMIN_EMAIL = "admin@ekcx.test"
 ADMIN_PASSWORD = "test-admin-password"
 
+REASON_TYPO = "TYPO"
+
 ALIASED_CSV = (
     "Pos,Last Name,First Name,Team,Category,Gender\n"
     "1,NICHOLSON,Hannah,VC Deal,Ma40,F\n"
@@ -187,6 +189,7 @@ def test_preview_lists_relevant_export_with_team(rules_admin_env):
             "raw_first_name": "Hannah",
             "canonical_last_name": "MERRINGTON",
             "canonical_first_name": "Hannah",
+            "reason": REASON_TYPO,
         },
     )
     assert preview.status_code == 200
@@ -232,6 +235,7 @@ def test_apply_subset_updates_one_export_and_refreshes_standings(rules_admin_env
             "raw_first_name": "Alex",
             "canonical_last_name": "SMITH",
             "canonical_first_name": "Alexander",
+            "reason": "NICKNAME",
             "export_ids": [str(export_a)],
             "confirm_overwrite": "yes",
         },
@@ -323,6 +327,7 @@ def test_apply_without_exports_saves_rule_no_version_bump(rules_admin_env):
             "raw_first_name": "Person",
             "canonical_last_name": "NEWER",
             "canonical_first_name": "Person",
+            "reason": REASON_TYPO,
             "export_ids": [],
         },
         follow_redirects=False,
@@ -354,12 +359,32 @@ def test_apply_requires_confirm_overwrite_when_exports_selected(rules_admin_env)
             "raw_first_name": "Hannah",
             "canonical_last_name": "MERRINGTON",
             "canonical_first_name": "Hannah",
+            "reason": REASON_TYPO,
             "export_ids": ["1"],
         },
         follow_redirects=False,
     )
     assert apply.status_code == 303
     assert "error=" in apply.headers["location"]
+
+
+def test_create_preview_requires_reason(rules_admin_env):
+    client, _ = rules_admin_env
+    preview = client.post(
+        "/admin/name-rules/riders/apply-preview",
+        data={
+            "year": "2026",
+            "active": "all",
+            "intent": "create",
+            "raw_last_name": "A",
+            "raw_first_name": "B",
+            "canonical_last_name": "C",
+            "canonical_first_name": "D",
+        },
+    )
+    assert preview.status_code == 200
+    assert "Select a reason" in preview.text
+    assert "reason-enum-cb" in preview.text
 
 
 def test_club_rule_apply_preview_and_apply(rules_admin_env):

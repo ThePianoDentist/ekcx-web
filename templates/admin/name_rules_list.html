@@ -58,6 +58,265 @@
     }
     .status-label.active { color: #15803d; }
     .status-label.inactive { color: #6b7280; }
+
+  .name-rules-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem 1.5rem;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin-bottom: 1.25rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid #e5e7eb;
+  }
+  .name-rules-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+    align-items: center;
+  }
+  .name-rules-filters label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.9rem;
+    color: #374151;
+  }
+  .name-rules-filters input[type="number"],
+  .name-rules-filters select {
+    padding: 6px 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    font-size: 0.9rem;
+  }
+  .name-rules-filters button {
+    padding: 7px 14px;
+    border-radius: 6px;
+    border: 1px solid #d1d5db;
+    background: #fff;
+    cursor: pointer;
+    font-size: 0.9rem;
+  }
+  .name-rules-filters button:hover {
+    background: #f9fafb;
+  }
+  .btn-add-rule {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 8px 16px;
+    border: none;
+    border-radius: 8px;
+    background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%);
+    color: #fff;
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+  }
+  .btn-add-rule:hover {
+    background: linear-gradient(180deg, #0369a1 0%, #075985 100%);
+  }
+  .btn-add-rule[aria-expanded="true"] {
+    background: #f3f4f6;
+    color: #374151;
+    box-shadow: inset 0 1px 2px rgba(0,0,0,0.06);
+    border: 1px solid #d1d5db;
+  }
+  .btn-add-rule[aria-expanded="true"] .btn-add-rule-icon {
+    transform: rotate(45deg);
+  }
+  .btn-add-rule-icon {
+    display: inline-block;
+    font-size: 1.1rem;
+    line-height: 1;
+    transition: transform 0.2s ease;
+  }
+  .add-rule-card {
+    margin-bottom: 1.25rem;
+    overflow: hidden;
+    max-height: 0;
+    opacity: 0;
+    transition: max-height 0.35s ease, opacity 0.25s ease, margin 0.25s ease;
+  }
+  .add-rule-card.is-open {
+    max-height: 520px;
+    opacity: 1;
+  }
+  .add-rule-card-inner {
+    padding: 1.25rem 1.35rem 1.35rem;
+    background: linear-gradient(145deg, #f8fafc 0%, #f1f5f9 100%);
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  }
+  .add-rule-card-inner > h2 {
+    margin: 0 0 0.35rem;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: #0f172a;
+  }
+  .add-rule-card-inner > p.add-rule-lead {
+    margin: 0 0 1.1rem;
+    font-size: 0.875rem;
+    color: #64748b;
+    max-width: 40rem;
+    line-height: 1.45;
+  }
+  .add-rule-form {
+    margin: 0;
+  }
+  .add-rule-merge {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 1rem 1.25rem;
+    align-items: start;
+  }
+  @media (max-width: 640px) {
+    .add-rule-merge {
+      grid-template-columns: 1fr;
+    }
+    .add-rule-arrow {
+      display: none;
+    }
+  }
+  .add-rule-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+  .add-rule-group-title {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #64748b;
+    margin: 0;
+  }
+  .add-rule-field label {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: #475569;
+    margin-bottom: 4px;
+  }
+  .add-rule-field input[type="text"] {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 9px 11px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 0.95rem;
+    background: #fff;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .add-rule-field input[type="text"]:focus {
+    outline: none;
+    border-color: #0284c7;
+    box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
+  }
+  .add-rule-arrow {
+    align-self: center;
+    padding-top: 1.5rem;
+    color: #94a3b8;
+    font-size: 1.5rem;
+    user-select: none;
+  }
+  .add-rule-reason-fieldset {
+    margin: 1.1rem 0 0;
+    padding: 0;
+    border: none;
+  }
+  .add-rule-reason-fieldset .add-rule-group-title {
+    margin-bottom: 0.55rem;
+  }
+  .add-rule-reason-fieldset .required-mark {
+    color: #dc2626;
+    font-weight: 700;
+  }
+  .reason-checkbox-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+  .reason-checkbox-option {
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+    user-select: none;
+  }
+  .reason-checkbox-option input[type="checkbox"] {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+    margin: 0;
+  }
+  .reason-checkbox-face {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 8px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #fff;
+    font-size: 0.9rem;
+    color: #334155;
+    transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+  }
+  .reason-checkbox-face::before {
+    content: "";
+    width: 16px;
+    height: 16px;
+    border: 2px solid #94a3b8;
+    border-radius: 4px;
+    background: #fff;
+    flex-shrink: 0;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .reason-checkbox-option input:checked + .reason-checkbox-face {
+    border-color: #0284c7;
+    background: #f0f9ff;
+    box-shadow: 0 0 0 1px rgba(2, 132, 199, 0.2);
+  }
+  .reason-checkbox-option input:checked + .reason-checkbox-face::before {
+    border-color: #0284c7;
+    background: #0284c7;
+    box-shadow: inset 0 0 0 2px #fff;
+  }
+  .reason-checkbox-option input:focus-visible + .reason-checkbox-face {
+    outline: 2px solid #0284c7;
+    outline-offset: 2px;
+  }
+  .add-rule-actions {
+    margin-top: 1.15rem;
+    padding-top: 1rem;
+    border-top: 1px solid #e2e8f0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: center;
+  }
+  .btn-preview-races {
+    padding: 9px 18px;
+    border: none;
+    border-radius: 8px;
+    background: #0f172a;
+    color: #fff;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-preview-races:hover {
+    background: #1e293b;
+  }
+  .name-rules-hint {
+    font-size: 0.875rem;
+    color: #64748b;
+    max-width: 52em;
+    margin: 0 0 1.25rem;
+    line-height: 1.5;
+  }
   </style>
 </head>
 <body>
@@ -92,55 +351,96 @@
         {% if error %}
         <p style="color: #b91c1c;">{{ error }}</p>
         {% endif %}
-        <form method="get" action="/admin/name-rules/{{ page }}" style="margin-bottom: 1em; display: flex; gap: 1em; flex-wrap: wrap; align-items: center;">
-          <label>Season year:
-            <input type="number" name="year" value="{{ year }}" min="2020" max="2030" />
-          </label>
-          <label>Status:
-            <select name="active">
-              <option value="all" {% if active == "all" %}selected{% endif %}>All</option>
-              <option value="active" {% if active == "active" %}selected{% endif %}>Active only</option>
-              <option value="inactive" {% if active == "inactive" %}selected{% endif %}>Inactive only</option>
-            </select>
-          </label>
-          <button type="submit">Show</button>
-        </form>
+        <div class="name-rules-toolbar">
+          <form method="get" action="/admin/name-rules/{{ page }}" class="name-rules-filters">
+            <label>Season year
+              <input type="number" name="year" value="{{ year }}" min="2020" max="2030" />
+            </label>
+            <label>Status
+              <select name="active">
+                <option value="all" {% if active == "all" %}selected{% endif %}>All</option>
+                <option value="active" {% if active == "active" %}selected{% endif %}>Active only</option>
+                <option value="inactive" {% if active == "inactive" %}selected{% endif %}>Inactive only</option>
+              </select>
+            </label>
+            <button type="submit">Show</button>
+          </form>
+          <button type="button" class="btn-add-rule" id="add-rule-toggle" aria-expanded="{% if expand_add_rule %}true{% else %}false{% endif %}" aria-controls="add-rule-panel">
+            <span class="btn-add-rule-icon" aria-hidden="true">+</span>
+            Add rule
+          </button>
+        </div>
 
-        <h2 style="font-size: 1.05em; margin: 0 0 0.5em;">Add rule</h2>
-        <form method="post" action="/admin/name-rules/{{ page }}/apply-preview" class="add-rule-form">
-          <input type="hidden" name="year" value="{{ year }}" />
-          <input type="hidden" name="active" value="{{ active }}" />
-          <input type="hidden" name="intent" value="create" />
-          {% if page == "riders" %}
-          <label>Raw last name
-            <input type="text" name="raw_last_name" required autocomplete="off" />
-          </label>
-          <label>Raw first name
-            <input type="text" name="raw_first_name" required autocomplete="off" />
-          </label>
-          <label>Canonical last name
-            <input type="text" name="canonical_last_name" required autocomplete="off" />
-          </label>
-          <label>Canonical first name
-            <input type="text" name="canonical_first_name" required autocomplete="off" />
-          </label>
-          <label>Reason (optional)
-            <input type="text" name="reason" autocomplete="off" />
-          </label>
-          {% else %}
-          <label>Raw team name
-            <input type="text" name="raw_name" required autocomplete="off" />
-          </label>
-          <label>Canonical team name
-            <input type="text" name="canonical_name" required autocomplete="off" />
-          </label>
-          {% endif %}
-          <div>
-            <button type="submit">Preview races to update</button>
+        <div id="add-rule-panel" class="add-rule-card{% if expand_add_rule %} is-open{% endif %}" {% if not expand_add_rule %}hidden{% endif %}>
+          <div class="add-rule-card-inner">
+            <h2>{% if page == "riders" %}New rider merge{% else %}New team merge{% endif %}</h2>
+            <p class="add-rule-lead">Map a spelling as it appears in results to the canonical name you want in standings. You will choose which rounds to update on the next step.</p>
+            <form method="post" action="/admin/name-rules/{{ page }}/apply-preview" class="add-rule-form">
+              <input type="hidden" name="year" value="{{ year }}" />
+              <input type="hidden" name="active" value="{{ active }}" />
+              <input type="hidden" name="intent" value="create" />
+              <div class="add-rule-merge">
+                <div class="add-rule-group">
+                  <p class="add-rule-group-title">As ingested</p>
+                  {% if page == "riders" %}
+                  <div class="add-rule-field">
+                    <label for="raw_last_name">Last name</label>
+                    <input id="raw_last_name" type="text" name="raw_last_name" required autocomplete="off" value="{{ add_form_draft.raw_last_name | default('', true) }}" />
+                  </div>
+                  <div class="add-rule-field">
+                    <label for="raw_first_name">First name</label>
+                    <input id="raw_first_name" type="text" name="raw_first_name" required autocomplete="off" value="{{ add_form_draft.raw_first_name | default('', true) }}" />
+                  </div>
+                  {% else %}
+                  <div class="add-rule-field">
+                    <label for="raw_name">Team name</label>
+                    <input id="raw_name" type="text" name="raw_name" required autocomplete="off" value="{{ add_form_draft.raw_name | default('', true) }}" />
+                  </div>
+                  {% endif %}
+                </div>
+                <div class="add-rule-arrow" aria-hidden="true">→</div>
+                <div class="add-rule-group">
+                  <p class="add-rule-group-title">Canonical</p>
+                  {% if page == "riders" %}
+                  <div class="add-rule-field">
+                    <label for="canonical_last_name">Last name</label>
+                    <input id="canonical_last_name" type="text" name="canonical_last_name" required autocomplete="off" value="{{ add_form_draft.canonical_last_name | default('', true) }}" />
+                  </div>
+                  <div class="add-rule-field">
+                    <label for="canonical_first_name">First name</label>
+                    <input id="canonical_first_name" type="text" name="canonical_first_name" required autocomplete="off" value="{{ add_form_draft.canonical_first_name | default('', true) }}" />
+                  </div>
+                  {% else %}
+                  <div class="add-rule-field">
+                    <label for="canonical_name">Team name</label>
+                    <input id="canonical_name" type="text" name="canonical_name" required autocomplete="off" value="{{ add_form_draft.canonical_name | default('', true) }}" />
+                  </div>
+                  {% endif %}
+                </div>
+              </div>
+              {% if page == "riders" %}
+              <fieldset class="add-rule-reason-fieldset">
+                <legend class="add-rule-group-title">Reason <span class="required-mark" aria-hidden="true">*</span></legend>
+                <div class="reason-checkbox-group" role="group" aria-label="Reason for merge">
+                  {% for value, label in normalisation_reason_choices %}
+                  <label class="reason-checkbox-option">
+                    <input type="checkbox" class="reason-enum-cb" value="{{ value }}" data-reason-value
+                      {% if add_form_draft.reason == value %}checked{% endif %} />
+                    <span class="reason-checkbox-face">{{ label }}</span>
+                  </label>
+                  {% endfor %}
+                </div>
+                <input type="hidden" name="reason" class="reason-hidden-input" value="{{ add_form_draft.reason | default('', true) }}" />
+              </fieldset>
+              {% endif %}
+              <div class="add-rule-actions">
+                <button type="submit" class="btn-preview-races">Preview races to update</button>
+              </div>
+            </form>
           </div>
-        </form>
+        </div>
 
-        <p style="font-size: 0.95em; color: #444; max-width: 52em; margin: 0 0 1em;">
+        <p class="name-rules-hint">
           Enabling or disabling a rule opens a preview where you choose which ingested rounds to rebuild from the original upload.
         </p>
         <table style="width:100%; border-collapse: collapse; font-size: 0.95em;">
@@ -204,6 +504,65 @@
     </div>
   </div>
   <script>
+  (function () {
+    var toggle = document.getElementById("add-rule-toggle");
+    var panel = document.getElementById("add-rule-panel");
+    if (!toggle || !panel) return;
+
+    function setOpen(open) {
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open) {
+        panel.removeAttribute("hidden");
+        panel.classList.add("is-open");
+        var first = panel.querySelector("input:not([type=hidden])");
+        if (first) window.setTimeout(function () { first.focus(); }, 120);
+      } else {
+        panel.classList.remove("is-open");
+        panel.setAttribute("hidden", "");
+      }
+    }
+
+    toggle.addEventListener("click", function () {
+      setOpen(toggle.getAttribute("aria-expanded") !== "true");
+    });
+
+    if (toggle.getAttribute("aria-expanded") === "true") {
+      panel.removeAttribute("hidden");
+      panel.classList.add("is-open");
+    }
+  })();
+
+  document.querySelectorAll(".add-rule-form").forEach(function (form) {
+    var boxes = form.querySelectorAll(".reason-enum-cb");
+    var hidden = form.querySelector(".reason-hidden-input");
+    if (!boxes.length || !hidden) return;
+
+    function syncHidden() {
+      var checked = form.querySelector(".reason-enum-cb:checked");
+      hidden.value = checked ? checked.value : "";
+    }
+
+    boxes.forEach(function (cb) {
+      cb.addEventListener("change", function () {
+        if (cb.checked) {
+          boxes.forEach(function (other) {
+            if (other !== cb) other.checked = false;
+          });
+        }
+        syncHidden();
+      });
+    });
+    syncHidden();
+
+    form.addEventListener("submit", function (e) {
+      syncHidden();
+      if (!hidden.value) {
+        e.preventDefault();
+        alert("Select a reason for this merge (typo, nickname, or marital name change).");
+      }
+    });
+  });
+
   document.querySelectorAll(".rule-toggle-preview").forEach(function (input) {
     input.addEventListener("click", function (e) {
       e.preventDefault();
