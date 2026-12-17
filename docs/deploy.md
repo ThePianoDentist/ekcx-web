@@ -9,6 +9,10 @@ Issue: [#34](https://github.com/ThePianoDentist/ekcx-web/issues/34).
 
 Push to either branch runs [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml): SSH → `git pull --ff-only` → [`scripts/vps-deploy.sh`](../scripts/vps-deploy.sh) (`uv sync`, Alembic, `systemctl restart`).
 
+Every push to `main` also runs [`.github/workflows/sync-staging.yml`](../.github/workflows/sync-staging.yml): merge `main` into `staging` when staging does not already contain it (then deploy runs for `staging` as usual). Use **Actions → Sync staging with main → Run workflow** to sync manually. If the merge conflicts, fix on a branch and merge; staging must not stay behind `main`.
+
+`staging` branch protection must allow **GitHub Actions** to push (or no rules blocking the default `GITHUB_TOKEN`).
+
 ## One-time VPS setup
 
 ### Clones

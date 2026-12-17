@@ -2,7 +2,7 @@
 
 ## Branching
 
-Checkout a new branch for each feature or fix. Don't commit straight to `main`.
+Checkout a new branch for each feature or fix. Prefer merging via `staging` first; merges straight to `main` are synced back into `staging` automatically ([deploy.md](deploy.md)).
 
 ## PRDs
 
