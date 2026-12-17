@@ -15,6 +15,10 @@ For anything more than a minor change or small fix, write an AI-generated PRD be
 
 Skip a PRD for typos, tiny copy tweaks, and similarly small fixes. Bugs use the Bug issue template; no PRD.
 
+## Plans (ADRs)
+
+Record substantive design decisions in [`docs/plans/`](plans/) as `0001-short-slug.md` (increment the number). See [`docs/plans/README.md`](plans/README.md).
+
 ## Shipping
 
 1. Test locally (`make run`, exercise the change).

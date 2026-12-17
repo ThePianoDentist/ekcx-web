@@ -1,0 +1,9 @@
+# Name normalisation: explicit canonical choice (including reverse)
+
+When we merge two spellings of the same rider or team at ingest review, the pipeline must pick a single **canonical** string. Similarity suggestions use frequency, length, and alphabetical tie-breaks, so after only one or two rounds the default direction is often arbitrary—not wrong, but not something an admin should have to infer from a one-way “From → To” row.
+
+On the review screen we show both spellings (↔) and a **Canonical spelling** column with two options: the suggested form (checked by default) and the other form. Choosing the second option is a **reverse** merge: the variant we would have rewritten away becomes canonical instead. That choice applies to the file under review, is persisted into `rider_name_rules` / `club_name_rules` (including swapping raw/canonical when reversing a known rule), and on **Confirm** we rewrite **all ingested exports for that season** with the same rule maps before rebuilding standings—so prior rounds stay aligned with downloads and `?source=db` standings.
+
+**Considered options:** Keep a single “apply A → B” checkbox only (rejected: admins could not keep the shorter or rarer spelling without manual CSV edits). Edit exports round-by-round only (rejected: standings and stored CSVs diverge). Radios instead of paired checkboxes (rejected for this pass: two checkboxes with mutual exclusion matches the “tick the canonical you want” mental model).
+
+**Consequences:** Confirm may touch many CSV versions in one request (acceptable while seasons are a handful of rounds; async bulk rewrite is a future optimisation). Unchecking **Apply** on a known rule still skips that rule for this confirm’s season rebuild only; canonical pick is irrelevant when Apply is off.
