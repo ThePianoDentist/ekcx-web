@@ -73,6 +73,30 @@ git pull --ff-only origin main
 2. Push to `staging` → confirm [Actions](https://github.com/ThePianoDentist/ekcx-web/actions) and dev site.
 3. Merge to `main` and repeat for production.
 
+## Production SQLite (2026 standings) — one-time
+
+Auto-deploy runs migrations only; it does not load race exports or backfill standings.
+
+1. Merge `staging` → `main` and wait for Actions on `/home/jdog/ekcx-web`.
+2. Ensure `results/2026/1`, `2`, and `3` exist on the prod clone (not in git — copy from `ekcx-dev` if needed).
+3. Backfill prod DB:
+
+   ```bash
+   cd /home/jdog/ekcx-web
+   export EKCX_DB_PATH=/home/jdog/ekcx-web/var/ekcx.sqlite3
+   ./scripts/backfill_staging_db.sh
+   ```
+
+4. Install the updated unit and restart (needed when `conf/etc/systemd/system/ekcx.service` changes):
+
+   ```bash
+   sudo install -m 0644 conf/etc/systemd/system/ekcx.service /etc/systemd/system/ekcx.service
+   sudo systemctl daemon-reload
+   sudo systemctl restart ekcx.service
+   ```
+
+5. Smoke-test [ekcx.co.uk/standings/2026/womens](https://ekcx.co.uk/standings/2026/womens) (no `?source=`). Create prod admins with `uv run python -m app.users.interfaces.scripts.create_admin` if needed.
+
 ## Troubleshooting
 
 - **`git pull` fails on VPS** — deploy key / `authorized_keys` / SSH config.

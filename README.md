@@ -97,9 +97,9 @@ Or:
 uv run alembic upgrade head
 ```
 
-`make db-backfill` loads the current season (2026 rounds 1–3) into that file: one `result_exports` row per CrossMgr file on disk (licence columns stripped to CSV text), then parses **ingested** exports into `results`/standings the same way admin confirm does. `qa-*` files under `results/` are ignored. You need the real exports on disk, including round 1 **Elite Women** (`*Elite Women*.xlsx` or `.csv`). It then checks against `templates/standings/2026/` (diffs are warnings). On staging, run `./scripts/backfill_staging_db.sh` from the app root after `results/2026/{1,2,3}` is present. Set `EKCX_DB_PATH` to choose the file; staging and production each have their own.
+`make db-backfill` loads the current season (2026 rounds 1–3) into that file: one `result_exports` row per CrossMgr file on disk (licence columns stripped to CSV text), then parses **ingested** exports into `results`/standings the same way admin confirm does. `qa-*` files under `results/` are ignored. You need the real exports on disk, including round 1 **Elite Women** (`*Elite Women*.xlsx` or `.csv`). It then checks against `templates/standings/2026/` (diffs are warnings). Run `./scripts/backfill_staging_db.sh` from the app root after `results/2026/{1,2,3}` is present (staging or production). Set `EKCX_DB_PATH` to choose the file; each VPS clone has its own SQLite file. Deploy does **not** run backfill — one-time on the server after merge.
 
-For 2026 standings, production defaults to static HTML (`?source=db` for SQLite). On **dev.ekcx.co.uk** (`EKCX_STAGING=1` in `dev-ekcx.service`), 2026 uses the database; older seasons stay static only. Optional `?source=` overrides remain for debugging.
+For 2026 standings, **ekcx.co.uk** and **dev.ekcx.co.uk** default to SQLite when `EKCX_STAGING=1` is set in the systemd unit ([`ekcx.service`](conf/etc/systemd/system/ekcx.service), [`dev-ekcx.service`](conf/etc/systemd/system/dev-ekcx.service)). Older seasons stay static only. Use `?source=static` or `?source=db` to override.
 
 ## Admin
 
