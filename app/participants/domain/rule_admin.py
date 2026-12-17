@@ -12,10 +12,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.participants.data.models import ClubNameRule, RiderNameRule
-from app.participants.domain.rule_scope import (
-    export_ids_in_scope_for_club_rule,
-    export_ids_in_scope_for_rider_rule,
-)
 from app.results.data import repository
 from app.results.data.repository import INGEST_STATUS_INGESTED
 from app.results.domain.export_link_label import export_link_label
@@ -67,19 +63,29 @@ def _rider_rule_is_identity_noop(rule: RiderNameRule) -> bool:
     return raw_last.upper() == canon_last.upper() and raw_first.upper() == canon_first.upper()
 
 
-def _rider_rule_matches_csv(rule: RiderNameRule, names) -> bool:
+def _rider_rule_appears_in_csv(rule: RiderNameRule, names) -> bool:
+    """Raw or canonical rider spelling present in this export's CSV."""
     raw_last = normalize_name(rule.raw_last_name)
     raw_first = normalize_first_name(rule.raw_first_name)
+    canon_last = normalize_name(rule.canonical_last_name)
+    canon_first = normalize_first_name(rule.canonical_first_name)
     for last, first in names.riders:
-        if last.upper() == raw_last.upper() and first.upper() == raw_first.upper():
+        key = (last.upper(), first.upper())
+        if key == (raw_last.upper(), raw_first.upper()) or key == (
+            canon_last.upper(),
+            canon_first.upper(),
+        ):
             return True
     return False
 
 
-def _club_rule_matches_csv(rule: ClubNameRule, names) -> bool:
+def _club_rule_appears_in_csv(rule: ClubNameRule, names) -> bool:
     raw = rule.raw_name.strip()
+    canon = rule.canonical_name.strip()
     for team in names.teams:
         if team == raw or team.upper() == raw.upper():
+            return True
+        if team == canon or team.upper() == canon.upper():
             return True
     return False
 
@@ -89,12 +95,12 @@ def exports_touched_by_rider_rule(
     year: int,
     rule: RiderNameRule,
 ) -> List[ExportTouchRow]:
-    scoped = export_ids_in_scope_for_rider_rule(session, rule.id)
     out: List[ExportTouchRow] = []
     for export, event in repository.list_exports_for_year(session, year):
         if export.ingest_status != INGEST_STATUS_INGESTED:
             continue
-        if export.id not in scoped:
+        names = names_in_csv(export.csv_text)
+        if not _rider_rule_appears_in_csv(rule, names):
             continue
         out.append(
             ExportTouchRow(
@@ -111,12 +117,12 @@ def exports_touched_by_club_rule(
     year: int,
     rule: ClubNameRule,
 ) -> List[ExportTouchRow]:
-    scoped = export_ids_in_scope_for_club_rule(session, rule.id)
     out: List[ExportTouchRow] = []
     for export, event in repository.list_exports_for_year(session, year):
         if export.ingest_status != INGEST_STATUS_INGESTED:
             continue
-        if export.id not in scoped:
+        names = names_in_csv(export.csv_text)
+        if not _club_rule_appears_in_csv(rule, names):
             continue
         out.append(
             ExportTouchRow(

@@ -15,7 +15,7 @@ from app.db import session as db_session
 from app.events.data.models import Event
 from app.participants.data.models import ClubNameRule, Participant, RiderNameRule
 from app.participants.domain.name_normalisation import LoadedRules, build_stored_maps
-from app.participants.domain.rule_admin import list_rules
+from app.participants.domain.rule_admin import exports_touched_by_rider_rule, list_rules
 from app.participants.domain.rule_apply import (
     create_or_update_rider_rule,
     list_exports_for_rider_rule_apply,
@@ -628,3 +628,42 @@ def test_backfill_scopes_rules_to_all_ingested_exports(rules_admin_env):
 
     # Check:
     assert scoped == {export_a, export_b}
+
+
+def test_list_races_shows_exports_with_name_not_full_scope(rules_admin_env):
+    # Setup:
+    _, db_path = rules_admin_env
+    factory = db_session.create_session_factory(db_path)
+    export_with = _ingest_export(factory, SMITH_CSV, event_round=1)
+    export_without = _ingest_export(
+        factory, OTHER_CSV, event_round=2, filename="senior_open_r2.csv"
+    )
+    with factory() as session:
+        rule = create_or_update_rider_rule(
+            session,
+            raw_last_name="SMITH",
+            raw_first_name="Alex",
+            canonical_last_name="SMITH",
+            canonical_first_name="Alexander",
+            reason="NICKNAME",
+        )
+        persist_rule_export_scope_for_year(
+            session,
+            kind="rider",
+            rule_id=rule.id,
+            year=2026,
+            export_ids=[export_with, export_without],
+        )
+        session.commit()
+
+    # Run:
+    with factory() as session:
+        rule = session.scalar(select(RiderNameRule).where(RiderNameRule.raw_last_name == "SMITH"))
+        assert rule is not None
+        races = exports_touched_by_rider_rule(session, 2026, rule)
+        rows = list_rules(session, 2026, kind="rider")
+        row = next(r for r in rows if r.id == rule.id)
+
+    # Check:
+    assert [r.export_id for r in races] == [export_with]
+    assert [t.export_id for t in row.touching_exports] == [export_with]
