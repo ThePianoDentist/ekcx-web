@@ -15,3 +15,12 @@ def create_user(session: Session, email: str, password_hash: str) -> User:
     session.add(user)
     session.flush()
     return user
+
+
+def create_or_replace_user(session: Session, email: str, password_hash: str) -> tuple[User, bool]:
+    existing = find_by_email(session, email)
+    if existing is not None:
+        existing.password_hash = password_hash
+        session.flush()
+        return existing, False
+    return create_user(session, email, password_hash), True

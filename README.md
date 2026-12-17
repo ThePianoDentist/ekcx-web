@@ -105,7 +105,7 @@ For 2026 standings, production defaults to static HTML (`?source=db` for SQLite)
 
 Set `EKCX_SESSION_SECRET` in `.env` (see Setup above). `./local/setup-env.sh` can generate one.
 
-Create an admin (email is the username; password is printed once — send it to them out of band):
+Create an admin (email is the username; password is printed once — send it to them out of band). Running again with the same email generates a new password and replaces the previous one:
 
 ```bash
 make db-upgrade
