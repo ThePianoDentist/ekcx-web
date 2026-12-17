@@ -5,7 +5,7 @@ from __future__ import annotations
 import copy
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Literal, Tuple
+from typing import Any, Dict, List, Literal, Set, Tuple
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -21,6 +21,7 @@ from scripts.generate_standings_2025 import (
 )
 
 RiderKey = Tuple[str, str]
+TouchedRule = Tuple[Literal["rider", "club"], int]
 
 
 def _apply_inferred_reason(
@@ -105,6 +106,61 @@ def build_stored_maps_for_refresh(
     """Cross-season rules for rebuild; unchecked stored rows on review are not applied."""
     reverse_ids = reverse_ids or set()
     rider, team = build_stored_maps(rules)
+    for item in stored_suggestions:
+        if item.reason != "stored":
+            continue
+        if item.id not in accepted_ids:
+            if item.kind == "rider":
+                parts = [p.strip() for p in item.source.split(",", 1)]
+                if len(parts) != 2:
+                    continue
+                raw = (normalize_name(parts[0]), normalize_first_name(parts[1]))
+                for key in list(rider):
+                    if key[0].upper() == raw[0].upper() and key[1].upper() == raw[1].upper():
+                        rider.pop(key, None)
+            elif item.source in team:
+                team.pop(item.source, None)
+            continue
+        if item.id not in reverse_ids:
+            continue
+        pair = rule_pair_for_suggestion(item, reverse=True)
+        if pair is None:
+            continue
+        if item.kind == "rider":
+            raw_key, canon_key = pair
+            forward_parts = [p.strip() for p in item.source.split(",", 1)]
+            if len(forward_parts) == 2:
+                forward_raw = (
+                    normalize_name(forward_parts[0]),
+                    normalize_first_name(forward_parts[1]),
+                )
+                for key in list(rider):
+                    if (
+                        key[0].upper() == forward_raw[0].upper()
+                        and key[1].upper() == forward_raw[1].upper()
+                    ):
+                        rider.pop(key, None)
+            rider[raw_key] = canon_key
+        else:
+            raw_name, canon_name = pair
+            if item.source in team:
+                team.pop(item.source, None)
+            team[raw_name] = canon_name
+    return rider, team
+
+
+def build_stored_maps_for_export_refresh(
+    session: Session,
+    export_id: int,
+    rules: LoadedRules,
+    stored_suggestions: List[NameSuggestion],
+    accepted_ids: set[str],
+    reverse_ids: set[str] | None = None,
+) -> Tuple[Dict[RiderKey, RiderKey], Dict[str, str]]:
+    from app.participants.domain.rule_scope import build_stored_maps_for_export
+
+    reverse_ids = reverse_ids or set()
+    rider, team = build_stored_maps_for_export(session, export_id)
     for item in stored_suggestions:
         if item.reason != "stored":
             continue
@@ -398,8 +454,9 @@ def upsert_accepted_suggestions(
     accepted_ids: set[str],
     source: str,
     reverse_ids: set[str] | None = None,
-) -> None:
+) -> Set[TouchedRule]:
     reverse_ids = reverse_ids or set()
+    touched: set[TouchedRule] = set()
     for item in suggestions:
         if item.id not in accepted_ids or item.reason == "stored":
             continue
@@ -422,6 +479,8 @@ def upsert_accepted_suggestions(
                 existing.canonical_first_name = canon[1]
                 existing.source = source
                 _apply_inferred_reason(existing, raw, canon)
+                session.flush()
+                touched.add(("rider", existing.id))
             else:
                 row = RiderNameRule(
                     raw_last_name=raw[0],
@@ -433,6 +492,8 @@ def upsert_accepted_suggestions(
                 )
                 _apply_inferred_reason(row, raw, canon)
                 session.add(row)
+                session.flush()
+                touched.add(("rider", row.id))
         else:
             raw_name, canon_name = pair
             existing = session.scalar(
@@ -441,14 +502,18 @@ def upsert_accepted_suggestions(
             if existing:
                 existing.canonical_name = canon_name
                 existing.source = source
+                session.flush()
+                touched.add(("club", existing.id))
             else:
-                session.add(
-                    ClubNameRule(
-                        raw_name=raw_name,
-                        canonical_name=canon_name,
-                        source=source,
-                    )
+                row = ClubNameRule(
+                    raw_name=raw_name,
+                    canonical_name=canon_name,
+                    source=source,
                 )
+                session.add(row)
+                session.flush()
+                touched.add(("club", row.id))
+    return touched
 
 
 def upsert_reversed_stored_rules(
@@ -457,8 +522,9 @@ def upsert_reversed_stored_rules(
     accepted_ids: set[str],
     reverse_ids: set[str],
     source: str,
-) -> None:
+) -> Set[TouchedRule]:
     """Swap raw/canonical on stored rules when admin picks the other spelling on review."""
+    touched: set[TouchedRule] = set()
     for item in stored_suggestions:
         if (
             item.reason != "stored"
@@ -489,6 +555,8 @@ def upsert_reversed_stored_rules(
                 existing.canonical_first_name = canon[1]
                 existing.source = source
                 _apply_inferred_reason(existing, raw, canon)
+                session.flush()
+                touched.add(("rider", existing.id))
         else:
             raw_name, canon_name = pair
             existing = session.scalar(
@@ -498,6 +566,9 @@ def upsert_reversed_stored_rules(
                 existing.raw_name = raw_name
                 existing.canonical_name = canon_name
                 existing.source = source
+                session.flush()
+                touched.add(("club", existing.id))
+    return touched
 
 
 def upsert_rules_from_maps(

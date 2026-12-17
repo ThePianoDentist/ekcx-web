@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from io import StringIO
 from typing import List, Literal, Optional, Set
@@ -12,7 +12,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.participants.data.models import ClubNameRule, RiderNameRule
-from app.participants.domain.name_normalisation import build_stored_maps, load_rules
+from app.participants.domain.rule_scope import (
+    build_stored_maps_for_export,
+    export_ids_in_scope_for_club_rule,
+    export_ids_in_scope_for_rider_rule,
+    replace_club_rule_export_scope_for_year,
+    replace_rider_rule_export_scope_for_year,
+)
 from app.participants.domain.normalisation_reason import parse_normalisation_reason
 from app.results.data import repository
 from app.results.data.models import ResultExport
@@ -36,6 +42,7 @@ class RuleApplyExportRow:
     teams: List[str]
     matches_raw: bool
     matches_canon: bool
+    in_scope: bool = True
 
     @property
     def teams_display(self) -> str:
@@ -279,19 +286,48 @@ def rebuild_selected_exports_from_v1(
 ) -> int:
     if not export_ids:
         return 0
-    rules = load_rules(session)
-    rider_map, team_map = build_stored_maps(rules)
     allowed = set(filter_valid_export_ids(session, year, export_ids))
     updated = 0
     for export, _event in repository.list_exports_for_year(session, year):
         if export.id not in allowed:
             continue
         baseline = _baseline_csv_text(session, export)
+        rider_map, team_map = build_stored_maps_for_export(session, export.id)
         after = apply_maps_to_csv(baseline, rider_map, team_map)
         if after != export.csv_text:
             repository.record_csv_version(session, export, after)
             updated += 1
     return updated
+
+
+def mark_apply_rows_from_stored_scope(
+    session: Session,
+    *,
+    kind: Literal["rider", "club"],
+    rule_id: int | None,
+    rows: List[RuleApplyExportRow],
+) -> List[RuleApplyExportRow]:
+    if rule_id is None:
+        return rows
+    if kind == "rider":
+        scoped = export_ids_in_scope_for_rider_rule(session, rule_id)
+    else:
+        scoped = export_ids_in_scope_for_club_rule(session, rule_id)
+    return [replace(row, in_scope=row.export_id in scoped) for row in rows]
+
+
+def persist_rule_export_scope_for_year(
+    session: Session,
+    *,
+    kind: Literal["rider", "club"],
+    rule_id: int,
+    year: int,
+    export_ids: list[int],
+) -> None:
+    if kind == "rider":
+        replace_rider_rule_export_scope_for_year(session, rule_id, year, export_ids)
+    else:
+        replace_club_rule_export_scope_for_year(session, rule_id, year, export_ids)
 
 
 def apply_rule_change(
@@ -305,7 +341,12 @@ def apply_rule_change(
     require_overwrite_for_selected_exports(session, year, valid_ids, confirm_overwrite)
     exports_updated = rebuild_selected_exports_from_v1(session, year, valid_ids)
     if valid_ids:
-        refresh_season_from_exports(session, year)
+        refresh_season_from_exports(
+            session,
+            year,
+            stored_rider_rules={},
+            stored_team_rules={},
+        )
     return ApplyRuleResult(
         exports_updated=exports_updated,
         export_ids_requested=len(valid_ids),

@@ -15,10 +15,13 @@ When editing AGENTS.md: stay very concise. No fluff, examples, or restating othe
 - Pytest fixtures for most setup; **polyfactory** for data.
 - Each test: `# Setup:` / `# Run:` / `# Check:`.
 - Minimal mocking; prefer intermediate/e2e-ish tests of whole chunks.
+- **Flaky tests:** fix the assertion or test data (stable behaviour/invariants), not reruns, skips, or looser tolerances unless the product truly is non-deterministic.
 
 ## Workflow
 
 - After each task: fix docs if they drifted.
+- UI or admin flows: smoke-test in the **local browser** before merging to `main` (not only pytest).
+- **Alembic:** before adding a revision, run `alembic heads`; chain `down_revision` to the single head or add a merge migration—never leave multiple heads (watch for parallel agents/branches).
 - `git pull` main before branching; tests green before `git push`.
 - Before every `git push`: run [pre-push](.cursor/skills/pre-push/SKILL.md) (security sweep; secrets scan only when `secrets_check_enabled: true` in that skill).
 - Prefer `uv` / `make` (see README).

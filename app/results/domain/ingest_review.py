@@ -9,7 +9,13 @@ from typing import Dict, List, Tuple
 
 import pandas as pd
 
-from app.participants.domain.name_normalisation import NameSuggestion
+from app.participants.domain.name_normalisation import (
+    LoadedRules,
+    NameSuggestion,
+    build_stored_maps_for_export_refresh,
+    load_rules,
+)
+from app.participants.domain.rule_scope import build_stored_maps_for_export
 from app.results.data import repository
 from app.results.data.repository import INGEST_STATUS_INGESTED
 from scripts.generate_standings_2025 import (
@@ -143,12 +149,18 @@ def _csv_reflects_suggestion(
 def rewrite_season_export_csvs(
     session,
     year: int,
-    rider_map: Dict[RiderKey, RiderKey],
-    team_map: Dict[str, str],
     *,
     pending_export_id: int | None = None,
+    stored_suggestions: List[NameSuggestion] | None = None,
+    accepted_ids: set[str] | None = None,
+    reverse_ids: set[str] | None = None,
 ) -> int:
-    """Apply name maps to every ingested export for the season (+ pending confirm file)."""
+    """Apply per-export scoped name maps to ingested exports (+ pending confirm file)."""
+    rules: LoadedRules | None = None
+    if stored_suggestions is not None:
+        rules = load_rules(session)
+        accepted_ids = accepted_ids or set()
+        reverse_ids = reverse_ids or set()
     updated_count = 0
     for export, _event in repository.list_exports_for_year(session, year):
         include = export.ingest_status == INGEST_STATUS_INGESTED
@@ -156,6 +168,17 @@ def rewrite_season_export_csvs(
             include = True
         if not include:
             continue
+        if rules is not None:
+            rider_map, team_map = build_stored_maps_for_export_refresh(
+                session,
+                export.id,
+                rules,
+                stored_suggestions,
+                accepted_ids,
+                reverse_ids,
+            )
+        else:
+            rider_map, team_map = build_stored_maps_for_export(session, export.id)
         before = export.csv_text
         after = apply_maps_to_csv(before, rider_map, team_map)
         repository.record_csv_version(session, export, after)

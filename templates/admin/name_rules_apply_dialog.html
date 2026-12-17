@@ -21,15 +21,16 @@
     <header>
       <h2 style="margin: 0 0 0.5em; font-size: 1.15em;">{{ apply_action }}</h2>
       <p style="margin: 0 0 1em; font-size: 0.9em; color: #444; max-width: 42em;">
-        Selected races are rebuilt from the <strong>original upload (v1)</strong> with all active merge rules applied.
-        Manual name edits on those files after upload will be lost. Uncheck rounds to leave their CSV unchanged.
+        Checked races are <strong>saved as scope</strong> for this merge (which rounds it applies to).
+        Selected races are also rebuilt from the <strong>original upload (v1)</strong> using only merges in scope for each file.
+        Manual name edits on those files after upload will be lost.
       </p>
     </header>
     {% if apply_rows %}
     <table class="apply-rounds-table" style="width:100%; border-collapse: collapse; font-size: 0.9em; margin-bottom: 1em;">
       <thead>
         <tr style="border-bottom: 2px solid #ddd; text-align: left;">
-          <th style="padding: 6px; width: 2.5em;">Update</th>
+          <th style="padding: 6px; width: 2.5em;">In scope</th>
           <th style="padding: 6px;">Race</th>
           <th style="padding: 6px;">Team</th>
         </tr>
@@ -38,7 +39,7 @@
         {% for row in apply_rows %}
         <tr style="border-bottom: 1px solid #eee;">
           <td style="padding: 6px; text-align: center;">
-            <input type="checkbox" name="export_ids" value="{{ row.export_id }}" checked class="export-id-cb" />
+            <input type="checkbox" name="export_ids" value="{{ row.export_id }}" {% if row.in_scope %}checked{% endif %} class="export-id-cb" />
           </td>
           <td style="padding: 6px; font-family: ui-monospace, monospace;">
             <span title="{{ row.filename }}">{{ row.link_label }}</span>

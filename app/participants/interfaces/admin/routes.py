@@ -21,6 +21,8 @@ from app.participants.domain.rule_apply import (
     list_exports_for_club_rule_apply,
     list_exports_for_rider_rule,
     list_exports_for_rider_rule_apply,
+    mark_apply_rows_from_stored_scope,
+    persist_rule_export_scope_for_year,
     preview_action_label,
     set_club_rule_active,
     set_rider_rule_active,
@@ -201,6 +203,9 @@ async def riders_apply_preview(
                 canonical_display=canon_display,
                 intended_active=active_flag,
             )
+            apply_rows = mark_apply_rows_from_stored_scope(
+                session, kind="rider", rule_id=rule_id, rows=apply_rows
+            )
         else:
             if not raw_last_name or not raw_first_name or not canonical_last_name or not canonical_first_name:
                 return _render_rules_list(
@@ -262,6 +267,9 @@ async def riders_apply_preview(
                 canonical_display=canon_display,
                 intended_active=True,
             )
+            apply_rows = mark_apply_rows_from_stored_scope(
+                session, kind="rider", rule_id=rule_id, rows=apply_rows
+            )
         require_overwrite = len(apply_rows) > 0
         return _render_rules_list(
             request,
@@ -311,11 +319,12 @@ async def riders_apply(
     base = _rules_list_url("riders", year, active)
     try:
         active_flag = intended_active == "true"
+        rider_rule: RiderNameRule | None = None
         if intent == "toggle":
             if rule_id is None:
                 return RedirectResponse(url=f"{base}&error=Missing+rule", status_code=303)
-            rule = set_rider_rule_active(session, rule_id, active_flag)
-            if rule is None:
+            rider_rule = set_rider_rule_active(session, rule_id, active_flag)
+            if rider_rule is None:
                 return Response(status_code=404, content="Not found")
         else:
             parsed_reason = parse_normalisation_reason(reason)
@@ -324,7 +333,7 @@ async def riders_apply(
                     url=f"{base}&error=Select+a+reason+for+this+merge",
                     status_code=303,
                 )
-            create_or_update_rider_rule(
+            rider_rule = create_or_update_rider_rule(
                 session,
                 raw_last_name=raw_last_name,
                 raw_first_name=raw_first_name,
@@ -332,6 +341,14 @@ async def riders_apply(
                 canonical_first_name=canonical_first_name,
                 reason=parsed_reason.value,
                 is_active=True,
+            )
+        if rider_rule is not None:
+            persist_rule_export_scope_for_year(
+                session,
+                kind="rider",
+                rule_id=rider_rule.id,
+                year=year,
+                export_ids=export_ids,
             )
         result = apply_rule_change(
             session,
@@ -399,6 +416,9 @@ async def teams_apply_preview(
                 canonical_display=rule.canonical_name,
                 intended_active=active_flag,
             )
+            apply_rows = mark_apply_rows_from_stored_scope(
+                session, kind="club", rule_id=rule_id, rows=apply_rows
+            )
         else:
             if not raw_name or not canonical_name:
                 return _render_rules_list(
@@ -431,6 +451,9 @@ async def teams_apply_preview(
                 raw_display=raw_name,
                 canonical_display=canonical_name,
                 intended_active=True,
+            )
+            apply_rows = mark_apply_rows_from_stored_scope(
+                session, kind="club", rule_id=rule_id, rows=apply_rows
             )
         require_overwrite = len(apply_rows) > 0
         return _render_rules_list(
@@ -478,18 +501,27 @@ async def teams_apply(
     base = _rules_list_url("teams", year, active)
     try:
         active_flag = intended_active == "true"
+        club_rule: ClubNameRule | None = None
         if intent == "toggle":
             if rule_id is None:
                 return RedirectResponse(url=f"{base}&error=Missing+rule", status_code=303)
-            rule = set_club_rule_active(session, rule_id, active_flag)
-            if rule is None:
+            club_rule = set_club_rule_active(session, rule_id, active_flag)
+            if club_rule is None:
                 return Response(status_code=404, content="Not found")
         else:
-            create_or_update_club_rule(
+            club_rule = create_or_update_club_rule(
                 session,
                 raw_name=raw_name,
                 canonical_name=canonical_name,
                 is_active=True,
+            )
+        if club_rule is not None:
+            persist_rule_export_scope_for_year(
+                session,
+                kind="club",
+                rule_id=club_rule.id,
+                year=year,
+                export_ids=export_ids,
             )
         result = apply_rule_change(
             session,
