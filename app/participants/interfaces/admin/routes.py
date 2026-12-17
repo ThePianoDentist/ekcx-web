@@ -26,6 +26,7 @@ from app.participants.domain.rule_apply import (
     preview_action_label,
     set_club_rule_active,
     set_rider_rule_active,
+    set_rider_rule_reason,
 )
 from app.participants.data.models import ClubNameRule, RiderNameRule
 from app.participants.domain.normalisation_reason import (
@@ -294,6 +295,38 @@ async def riders_apply_preview(
             active=active,
             msg=None,
             error="Database not available. Run make db-upgrade and db-backfill.",
+        )
+    finally:
+        session.close()
+
+
+@router.post("/riders/{rule_id}/reason")
+async def update_rider_rule_reason(
+    rule_id: int,
+    year: int = Form(...),
+    active: ActiveFilter = Form("all"),
+    reason: str = Form(...),
+):
+    factory = get_session_factory()
+    session = factory()
+    base = _rules_list_url("riders", year, active)
+    try:
+        parsed = parse_normalisation_reason(reason)
+        if parsed is None:
+            return RedirectResponse(
+                url=f"{base}&error=Select+a+valid+reason+for+this+merge",
+                status_code=303,
+            )
+        updated = set_rider_rule_reason(session, rule_id, parsed.value)
+        if updated is None:
+            return Response(status_code=404, content="Not found")
+        session.commit()
+        return RedirectResponse(url=f"{base}&msg=reason_updated", status_code=303)
+    except OperationalError:
+        session.rollback()
+        return RedirectResponse(
+            url=f"{base}&error=Database+not+available",
+            status_code=303,
         )
     finally:
         session.close()

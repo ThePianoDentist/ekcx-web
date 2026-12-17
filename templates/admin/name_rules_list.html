@@ -310,12 +310,34 @@
   .btn-preview-races:hover {
     background: #1e293b;
   }
-  .name-rules-hint {
+    .name-rules-hint {
     font-size: 0.875rem;
     color: #64748b;
     max-width: 52em;
     margin: 0 0 1.25rem;
     line-height: 1.5;
+  }
+  .rule-reason-form {
+    margin: 0;
+  }
+  .rule-reason-select {
+    max-width: 11rem;
+    padding: 5px 8px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    font-size: 0.85rem;
+    background: #fff;
+    color: #374151;
+    cursor: pointer;
+  }
+  .rule-reason-select:focus {
+    outline: none;
+    border-color: #0284c7;
+    box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.15);
+  }
+  .rule-reason-select:invalid,
+  .rule-reason-select.rule-reason-unset {
+    color: #6b7280;
   }
   </style>
 </head>
@@ -347,6 +369,8 @@
         <p style="color: #15803d;">Rule saved. No matching ingested races were updated.</p>
         {% elif msg == "applied_no_csv_change" %}
         <p style="color: #15803d;">Rule saved. Selected races were already up to date; season standings refreshed.</p>
+        {% elif msg == "reason_updated" %}
+        <p style="color: #15803d;">Reason updated.</p>
         {% endif %}
         {% if error %}
         <p style="color: #b91c1c;">{{ error }}</p>
@@ -464,7 +488,23 @@
               <td style="padding: 6px;">{{ row.target }}</td>
               <td style="padding: 6px;">{{ row.source_label }}</td>
               {% if page == "riders" %}
-              <td style="padding: 6px;">{{ row.reason or "—" }}</td>
+              <td style="padding: 6px;">
+                <form method="post" action="/admin/name-rules/riders/{{ row.id }}/reason" class="rule-reason-form">
+                  <input type="hidden" name="year" value="{{ year }}" />
+                  <input type="hidden" name="active" value="{{ active }}" />
+                  <select
+                    name="reason"
+                    class="rule-reason-select{% if not row.reason %} rule-reason-unset{% endif %}"
+                    aria-label="Reason for {{ row.source }} → {{ row.target }}"
+                    required
+                  >
+                    <option value="" disabled {% if not row.reason %}selected{% endif %}>Select reason…</option>
+                    {% for value, label in normalisation_reason_choices %}
+                    <option value="{{ value }}" {% if row.reason == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                  </select>
+                </form>
+              </td>
               {% endif %}
               <td style="padding: 6px;">{{ row.created_at }}</td>
               <td style="padding: 6px; font-family: ui-monospace, monospace; font-size: 0.9em;">
@@ -570,6 +610,19 @@
       var hidden = form && form.querySelector(".intended-active-field");
       if (hidden) hidden.value = input.checked ? "false" : "true";
       if (form) form.requestSubmit();
+    });
+  });
+
+  document.querySelectorAll(".rule-reason-select").forEach(function (select) {
+    var initial = select.value;
+    select.addEventListener("change", function () {
+      var form = select.closest("form");
+      if (!form || !select.value) return;
+      select.classList.remove("rule-reason-unset");
+      form.requestSubmit();
+    });
+    select.addEventListener("focus", function () {
+      initial = select.value;
     });
   });
   </script>

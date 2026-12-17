@@ -182,6 +182,31 @@ def test_name_rules_list_shows_rule_and_filter(rules_admin_env):
     inactive = client.get("/admin/name-rules/riders?year=2026&active=inactive")
     assert inactive.status_code == 200
     assert "No rules match" in inactive.text
+    assert "rule-reason-select" in response.text
+
+
+def test_update_rider_rule_reason_from_list(rules_admin_env):
+    client, db_path = rules_admin_env
+    factory = db_session.create_session_factory(db_path)
+    with factory() as session:
+        rule = session.scalar(
+            select(RiderNameRule).where(RiderNameRule.raw_last_name == "NICHOLSON")
+        )
+        assert rule is not None
+        rule_id = rule.id
+
+    response = client.post(
+        f"/admin/name-rules/riders/{rule_id}/reason",
+        data={"year": "2026", "active": "active", "reason": "MARITAL"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert "msg=reason_updated" in response.headers["location"]
+
+    with factory() as session:
+        updated = session.get(RiderNameRule, rule_id)
+        assert updated is not None
+        assert updated.reason == "MARITAL"
 
 
 def test_preview_lists_relevant_export_with_team(rules_admin_env):
