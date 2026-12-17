@@ -31,6 +31,9 @@
         <p style="color: #15803d;">Confirmed — standings refreshed from ingested exports.</p>
         {% endif %}
         <form method="get" action="/admin/results/" style="margin-bottom: 1em;">
+          <input type="hidden" name="sort" value="{{ sort }}" />
+          <input type="hidden" name="dir" value="{{ direction }}" />
+          {% if msg %}<input type="hidden" name="msg" value="{{ msg }}" />{% endif %}
           <label>Season year:
             <input type="number" name="year" value="{{ year }}" min="2020" max="2030" />
           </label>
@@ -39,10 +42,18 @@
         <table style="width:100%; border-collapse: collapse; font-size: 0.95em;">
           <thead>
             <tr style="border-bottom: 2px solid #ddd; text-align: left;">
-              <th style="padding: 6px;">Round</th>
-              <th style="padding: 6px;">Filename</th>
-              <th style="padding: 6px;">Uploaded</th>
-              <th style="padding: 6px;">Ingest</th>
+              <th style="padding: 6px;">
+                <a href="/admin/results/?year={{ year }}&sort=round&dir={% if sort == 'round' and direction == 'asc' %}desc{% else %}asc{% endif %}{% if msg %}&msg={{ msg }}{% endif %}">Round{% if sort == 'round' %}{% if direction == 'desc' %} ↓{% else %} ↑{% endif %}{% endif %}</a>
+              </th>
+              <th style="padding: 6px;">
+                <a href="/admin/results/?year={{ year }}&sort=filename&dir={% if sort == 'filename' and direction == 'asc' %}desc{% else %}asc{% endif %}{% if msg %}&msg={{ msg }}{% endif %}">Filename{% if sort == 'filename' %}{% if direction == 'desc' %} ↓{% else %} ↑{% endif %}{% endif %}</a>
+              </th>
+              <th style="padding: 6px;">
+                <a href="/admin/results/?year={{ year }}&sort=uploaded&dir={% if sort == 'uploaded' and direction == 'desc' %}asc{% else %}desc{% endif %}{% if msg %}&msg={{ msg }}{% endif %}">Uploaded{% if sort == 'uploaded' %}{% if direction == 'desc' %} ↓{% else %} ↑{% endif %}{% endif %}</a>
+              </th>
+              <th style="padding: 6px;">
+                <a href="/admin/results/?year={{ year }}&sort=ingest&dir={% if sort == 'ingest' and direction == 'asc' %}desc{% else %}asc{% endif %}{% if msg %}&msg={{ msg }}{% endif %}">Ingest{% if sort == 'ingest' %}{% if direction == 'desc' %} ↓{% else %} ↑{% endif %}{% endif %}</a>
+              </th>
               <th style="padding: 6px;">Original</th>
               <th style="padding: 6px;">Latest</th>
               <th style="padding: 6px;"></th>
