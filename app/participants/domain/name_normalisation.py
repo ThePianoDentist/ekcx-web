@@ -64,26 +64,76 @@ def build_stored_maps(rules: LoadedRules) -> Tuple[Dict[RiderKey, RiderKey], Dic
     return rider, club
 
 
+def rule_pair_for_suggestion(
+    item: NameSuggestion,
+    *,
+    reverse: bool = False,
+) -> Tuple[RiderKey, RiderKey] | Tuple[str, str] | None:
+    """Raw variant → canonical spelling for one suggestion (optionally reversed)."""
+    if item.kind == "rider":
+        parts_s = [p.strip() for p in item.source.split(",", 1)]
+        parts_t = [p.strip() for p in item.target.split(",", 1)]
+        if len(parts_s) != 2 or len(parts_t) != 2:
+            return None
+        raw: RiderKey = (parts_s[0], parts_s[1])
+        canon: RiderKey = (parts_t[0], parts_t[1])
+        if reverse:
+            raw, canon = canon, raw
+        return raw, canon
+    if reverse:
+        return item.target, item.source
+    return item.source, item.target
+
+
 def build_stored_maps_for_refresh(
     rules: LoadedRules,
     stored_suggestions: List[NameSuggestion],
     accepted_ids: set[str],
+    reverse_ids: set[str] | None = None,
 ) -> Tuple[Dict[RiderKey, RiderKey], Dict[str, str]]:
     """Cross-season rules for rebuild; unchecked stored rows on review are not applied."""
+    reverse_ids = reverse_ids or set()
     rider, team = build_stored_maps(rules)
     for item in stored_suggestions:
-        if item.reason != "stored" or item.id in accepted_ids:
+        if item.reason != "stored":
+            continue
+        if item.id not in accepted_ids:
+            if item.kind == "rider":
+                parts = [p.strip() for p in item.source.split(",", 1)]
+                if len(parts) != 2:
+                    continue
+                raw = (normalize_name(parts[0]), normalize_first_name(parts[1]))
+                for key in list(rider):
+                    if key[0].upper() == raw[0].upper() and key[1].upper() == raw[1].upper():
+                        rider.pop(key, None)
+            elif item.source in team:
+                team.pop(item.source, None)
+            continue
+        if item.id not in reverse_ids:
+            continue
+        pair = rule_pair_for_suggestion(item, reverse=True)
+        if pair is None:
             continue
         if item.kind == "rider":
-            parts = [p.strip() for p in item.source.split(",", 1)]
-            if len(parts) != 2:
-                continue
-            raw = (normalize_name(parts[0]), normalize_first_name(parts[1]))
-            for key in list(rider):
-                if key[0].upper() == raw[0].upper() and key[1].upper() == raw[1].upper():
-                    rider.pop(key, None)
-        elif item.source in team:
-            team.pop(item.source, None)
+            raw_key, canon_key = pair
+            forward_parts = [p.strip() for p in item.source.split(",", 1)]
+            if len(forward_parts) == 2:
+                forward_raw = (
+                    normalize_name(forward_parts[0]),
+                    normalize_first_name(forward_parts[1]),
+                )
+                for key in list(rider):
+                    if (
+                        key[0].upper() == forward_raw[0].upper()
+                        and key[1].upper() == forward_raw[1].upper()
+                    ):
+                        rider.pop(key, None)
+            rider[raw_key] = canon_key
+        else:
+            raw_name, canon_name = pair
+            if item.source in team:
+                team.pop(item.source, None)
+            team[raw_name] = canon_name
     return rider, team
 
 
@@ -261,20 +311,25 @@ def maps_for_accepted(
     suggestions: List[NameSuggestion],
     accepted_ids: set[str],
     rules: LoadedRules | None = None,
+    reverse_ids: set[str] | None = None,
 ) -> Tuple[Dict[RiderKey, RiderKey], Dict[str, str]]:
     _ = rules
+    reverse_ids = reverse_ids or set()
     rider: Dict[RiderKey, RiderKey] = {}
     team: Dict[str, str] = {}
     for item in suggestions:
         if item.id not in accepted_ids:
             continue
+        reverse = item.id in reverse_ids
+        pair = rule_pair_for_suggestion(item, reverse=reverse)
+        if pair is None:
+            continue
         if item.kind == "rider":
-            parts_s = [p.strip() for p in item.source.split(",", 1)]
-            parts_t = [p.strip() for p in item.target.split(",", 1)]
-            if len(parts_s) == 2 and len(parts_t) == 2:
-                rider[(parts_s[0], parts_s[1])] = (parts_t[0], parts_t[1])
+            raw_key, canon_key = pair
+            rider[raw_key] = canon_key
         else:
-            team[item.source] = item.target
+            raw_name, canon_name = pair
+            team[raw_name] = canon_name
     return rider, team
 
 
@@ -283,17 +338,18 @@ def upsert_accepted_suggestions(
     suggestions: List[NameSuggestion],
     accepted_ids: set[str],
     source: str,
+    reverse_ids: set[str] | None = None,
 ) -> None:
+    reverse_ids = reverse_ids or set()
     for item in suggestions:
         if item.id not in accepted_ids or item.reason == "stored":
             continue
+        reverse = item.id in reverse_ids
+        pair = rule_pair_for_suggestion(item, reverse=reverse)
+        if pair is None:
+            continue
         if item.kind == "rider":
-            parts_s = [p.strip() for p in item.source.split(",", 1)]
-            parts_t = [p.strip() for p in item.target.split(",", 1)]
-            if len(parts_s) != 2 or len(parts_t) != 2:
-                continue
-            raw = (parts_s[0], parts_s[1])
-            canon = (parts_t[0], parts_t[1])
+            raw, canon = pair
             existing = session.scalar(
                 select(RiderNameRule).where(
                     RiderNameRule.raw_last_name == raw[0],
@@ -318,20 +374,69 @@ def upsert_accepted_suggestions(
                     )
                 )
         else:
+            raw_name, canon_name = pair
             existing = session.scalar(
-                select(ClubNameRule).where(ClubNameRule.raw_name == item.source)
+                select(ClubNameRule).where(ClubNameRule.raw_name == raw_name)
             )
             if existing:
-                existing.canonical_name = item.target
+                existing.canonical_name = canon_name
                 existing.source = source
             else:
                 session.add(
                     ClubNameRule(
-                        raw_name=item.source,
-                        canonical_name=item.target,
+                        raw_name=raw_name,
+                        canonical_name=canon_name,
                         source=source,
                     )
                 )
+
+
+def upsert_reversed_stored_rules(
+    session: Session,
+    stored_suggestions: List[NameSuggestion],
+    accepted_ids: set[str],
+    reverse_ids: set[str],
+    source: str,
+) -> None:
+    """Swap raw/canonical on stored rules when admin picks the other spelling on review."""
+    for item in stored_suggestions:
+        if (
+            item.reason != "stored"
+            or item.id not in accepted_ids
+            or item.id not in reverse_ids
+        ):
+            continue
+        pair = rule_pair_for_suggestion(item, reverse=True)
+        if pair is None:
+            continue
+        if item.kind == "rider":
+            raw, canon = pair
+            forward_parts_s = [p.strip() for p in item.source.split(",", 1)]
+            if len(forward_parts_s) != 2:
+                continue
+            existing = session.scalar(
+                select(RiderNameRule).where(
+                    RiderNameRule.raw_last_name == forward_parts_s[0],
+                    RiderNameRule.raw_first_name == forward_parts_s[1],
+                    RiderNameRule.category == "",
+                    RiderNameRule.event_id.is_(None),
+                )
+            )
+            if existing:
+                existing.raw_last_name = raw[0]
+                existing.raw_first_name = raw[1]
+                existing.canonical_last_name = canon[0]
+                existing.canonical_first_name = canon[1]
+                existing.source = source
+        else:
+            raw_name, canon_name = pair
+            existing = session.scalar(
+                select(ClubNameRule).where(ClubNameRule.raw_name == item.source)
+            )
+            if existing:
+                existing.raw_name = raw_name
+                existing.canonical_name = canon_name
+                existing.source = source
 
 
 def upsert_rules_from_maps(

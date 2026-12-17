@@ -18,6 +18,7 @@ from app.participants.domain.name_normalisation import (
     maps_for_accepted,
     new_suggestions,
     upsert_accepted_suggestions,
+    upsert_reversed_stored_rules,
 )
 from app.results.data import repository
 from app.results.data.models import ResultExport
@@ -36,6 +37,7 @@ from app.results.domain.ingest_review import (
     ConfirmValidationError,
     apply_maps_to_csv,
     csv_text_diff,
+    rewrite_season_export_csvs,
     validate_confirm,
 )
 from app.results.domain.review_context import build_export_review
@@ -221,6 +223,7 @@ async def export_confirm(
     year: int = Form(...),
     action: str = Form("confirm"),
     accept: list[str] | None = Form(None),
+    reverse: list[str] | None = Form(None),
     file: UploadFile | None = File(None),
     confirm_overwrite: str | None = Form(None),
 ):
@@ -257,25 +260,42 @@ async def export_confirm(
         review = build_export_review(session, export, year)
         rules = load_rules(session)
         accepted_ids = _parse_id_list(accept)
+        reverse_ids = _parse_id_list(reverse) & accepted_ids
         new_ids = {s.id for s in review.suggestions}
         ignored_ids = new_ids - accepted_ids
-        validate_confirm(export.csv_text, review.suggestions, accepted_ids, ignored_ids)
-
-        rider_map, team_map = maps_for_accepted(
-            review.stored + review.suggestions,
+        validate_confirm(
+            export.csv_text,
+            review.suggestions,
             accepted_ids,
-            rules,
+            ignored_ids,
+            reverse_ids,
         )
-        repository.record_csv_version(
-            session,
-            export,
-            apply_maps_to_csv(export.csv_text, rider_map, team_map),
-        )
+
         upsert_accepted_suggestions(
-            session, review.suggestions, accepted_ids, source="admin"
+            session,
+            review.suggestions,
+            accepted_ids,
+            source="admin",
+            reverse_ids=reverse_ids,
         )
+        upsert_reversed_stored_rules(
+            session,
+            review.stored,
+            accepted_ids,
+            reverse_ids,
+            source="admin",
+        )
+        session.flush()
+        rules = load_rules(session)
         stored_rider, stored_team = build_stored_maps_for_refresh(
-            rules, review.stored, accepted_ids
+            rules, review.stored, accepted_ids, set()
+        )
+        rewrite_season_export_csvs(
+            session,
+            year,
+            stored_rider,
+            stored_team,
+            pending_export_id=export.id,
         )
         _finish_ingest(
             session,

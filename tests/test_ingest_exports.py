@@ -294,3 +294,85 @@ def test_confirm_normalisation_saves_latest_csv_version(ingest_env):
     listing = client.get("/admin/results/?year=2026")
     assert f"/exports/{export_id}/download?version=1" in listing.text
     assert f"/exports/{export_id}/download?version=2" in listing.text
+
+
+def test_confirm_reverse_rewrites_ingested_exports_for_season(ingest_env):
+    # Setup: round 1 CSV already has canonical Anne; round 2 still has Ann on review.
+    _db_path, _results_root = ingest_env
+    import main
+
+    importlib.reload(main)
+    client = TestClient(main.app)
+    client.post(
+        "/admin/login",
+        data={
+            "email": ADMIN_EMAIL,
+            "password": ADMIN_PASSWORD,
+            "next": "/admin/results/",
+        },
+        follow_redirects=False,
+    )
+    round1_csv = (
+        "Pos,Last Name,First Name,Team,Category,Gender\n"
+        "1,HURST,Anne,VC Deal,Ma40,F\n"
+        "2,SMITH,Bob,Deal RC,Ma40,M\n"
+    )
+    factory = db_session.create_session_factory()
+    with factory() as session:
+        event1 = session.scalar(select(Event).where(Event.round_number == 1))
+        event2 = session.scalar(select(Event).where(Event.round_number == 2))
+        session.add(
+            RiderNameRule(
+                raw_last_name="HURST",
+                raw_first_name="Ann",
+                canonical_last_name="HURST",
+                canonical_first_name="Anne",
+                category="",
+                source="test",
+            )
+        )
+        export_r1 = ResultExport(
+            event_id=event1.id,
+            filename="senior_open_r1.csv",
+            csv_text=round1_csv,
+            ingest_status=INGEST_STATUS_INGESTED,
+        )
+        export_r2 = ResultExport(
+            event_id=event2.id,
+            filename="senior_open_r2.csv",
+            csv_text=VALID_CSV,
+            ingest_status=INGEST_STATUS_PENDING_REVIEW,
+        )
+        session.add(export_r1)
+        session.add(export_r2)
+        session.commit()
+        export_r1_id = export_r1.id
+        export_r2_id = export_r2.id
+
+    # Run: keep Ann as canonical (reverse the stored Anne rule) on round 2 confirm.
+    confirm = client.post(
+        f"/admin/results/exports/{export_r2_id}/confirm",
+        data={
+            "year": "2026",
+            "accept": "stored-rider:HURST:Ann",
+            "reverse": "stored-rider:HURST:Ann",
+        },
+        follow_redirects=False,
+    )
+
+    # Check: prior ingested round 1 CSV is rewritten to match; rule row is swapped.
+    assert confirm.status_code == 303
+    assert "error=" not in confirm.headers["location"]
+    with factory() as session:
+        r1 = session.get(ResultExport, export_r1_id)
+        assert r1 is not None
+        assert ",Anne," not in r1.csv_text
+        assert ",Ann," in r1.csv_text
+        rule = session.scalar(
+            select(RiderNameRule).where(
+                RiderNameRule.raw_last_name == "HURST",
+                RiderNameRule.raw_first_name == "Anne",
+            )
+        )
+        assert rule is not None
+        assert rule.canonical_first_name == "Ann"

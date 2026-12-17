@@ -10,6 +10,8 @@ from typing import Dict, List, Tuple
 import pandas as pd
 
 from app.participants.domain.name_normalisation import NameSuggestion
+from app.results.data import repository
+from app.results.data.repository import INGEST_STATUS_INGESTED
 from scripts.generate_standings_2025 import (
     normalize_first_name,
     normalize_name,
@@ -102,31 +104,55 @@ def names_in_csv(csv_text: str) -> ExportNameRows:
     return ExportNameRows(riders=riders, teams=teams)
 
 
-def _csv_reflects_suggestion(csv_text: str, suggestion: NameSuggestion) -> bool:
+def _csv_reflects_suggestion(
+    csv_text: str,
+    suggestion: NameSuggestion,
+    *,
+    reverse: bool = False,
+) -> bool:
+    from app.participants.domain.name_normalisation import rule_pair_for_suggestion
+
     names = names_in_csv(csv_text)
+    pair = rule_pair_for_suggestion(suggestion, reverse=reverse)
+    if pair is None:
+        return False
     if suggestion.kind == "rider":
-        parts_t = [p.strip() for p in suggestion.target.split(",", 1)]
-        if len(parts_t) != 2:
-            return False
-        target = (normalize_name(parts_t[0]), normalize_first_name(parts_t[1]))
-        parts_s = [p.strip() for p in suggestion.source.split(",", 1)]
-        source = (
-            (normalize_name(parts_s[0]), normalize_first_name(parts_s[1]))
-            if len(parts_s) == 2
-            else None
-        )
-        has_target = target in names.riders or any(
-            r[0].upper() == target[0].upper() and r[1].upper() == target[1].upper()
+        raw_key, canon_key = pair
+        has_canon = canon_key in names.riders or any(
+            r[0].upper() == canon_key[0].upper() and r[1].upper() == canon_key[1].upper()
             for r in names.riders
         )
-        if source:
-            still_source = source in names.riders or any(
-                r[0].upper() == source[0].upper() and r[1].upper() == source[1].upper()
-                for r in names.riders
-            )
-            return has_target and not still_source
-        return has_target
-    return suggestion.target in names.teams and suggestion.source not in names.teams
+        still_raw = raw_key in names.riders or any(
+            r[0].upper() == raw_key[0].upper() and r[1].upper() == raw_key[1].upper()
+            for r in names.riders
+        )
+        return has_canon and not still_raw
+    raw_name, canon_name = pair
+    return canon_name in names.teams and raw_name not in names.teams
+
+
+def rewrite_season_export_csvs(
+    session,
+    year: int,
+    rider_map: Dict[RiderKey, RiderKey],
+    team_map: Dict[str, str],
+    *,
+    pending_export_id: int | None = None,
+) -> int:
+    """Apply name maps to every ingested export for the season (+ pending confirm file)."""
+    updated_count = 0
+    for export, _event in repository.list_exports_for_year(session, year):
+        include = export.ingest_status == INGEST_STATUS_INGESTED
+        if not include and pending_export_id is not None and export.id == pending_export_id:
+            include = True
+        if not include:
+            continue
+        before = export.csv_text
+        after = apply_maps_to_csv(before, rider_map, team_map)
+        repository.record_csv_version(session, export, after)
+        if after != before:
+            updated_count += 1
+    return updated_count
 
 
 def validate_confirm(
@@ -134,8 +160,10 @@ def validate_confirm(
     new_suggestions: List[NameSuggestion],
     accepted_ids: set[str],
     ignored_ids: set[str],
+    reverse_ids: set[str] | None = None,
 ) -> None:
     """Reject when pending suggestions are neither applied in CSV nor explicitly ignored."""
+    reverse_ids = reverse_ids or set()
     pending = [s for s in new_suggestions if s.reason != "stored"]
     unacked: List[NameSuggestion] = []
     for suggestion in pending:
@@ -143,7 +171,8 @@ def validate_confirm(
             continue
         if suggestion.id in accepted_ids:
             continue
-        if _csv_reflects_suggestion(csv_text, suggestion):
+        reverse = suggestion.id in reverse_ids
+        if _csv_reflects_suggestion(csv_text, suggestion, reverse=reverse):
             continue
         unacked.append(suggestion)
     if unacked:

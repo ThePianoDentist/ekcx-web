@@ -20,7 +20,30 @@
     }
     .btn-confirm:hover { background: #166534; }
     .file-pick { margin-top: 0.75em; }
+    .canonical-pick { font-size: 0.9em; max-width: 20em; }
+    .canon-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.35em;
+      margin: 0;
+      cursor: pointer;
+    }
+    .canon-row + .canon-row { margin-top: 4px; }
+    .spellings { white-space: nowrap; }
+    .spellings .sep { color: #6b7280; margin: 0 0.35em; }
   </style>
+  {% macro canonical_pick(row) %}
+  <td class="canonical-pick">
+    <label class="canon-row">
+      <input type="checkbox" class="canon-choice" data-role="forward" checked aria-label="Canonical {{ row.target }}" />
+      <span>{{ row.target }}</span>
+    </label>
+    <label class="canon-row">
+      <input type="checkbox" class="canon-choice" name="reverse" value="{{ row.id }}" data-role="reverse" aria-label="Canonical {{ row.source }}" />
+      <span>{{ row.source }}</span>
+    </label>
+  </td>
+  {% endmacro %}
 </head>
 <body>
   <div id="main">
@@ -47,14 +70,15 @@
 
           <div class="stored-block">
             <h2 style="margin-top: 0;">Known normalisations</h2>
-            <p>Saved rules from earlier seasons.</p>
+            <p>Saved rules from earlier seasons. Uncheck <em>Apply</em> to skip a rule for this confirm only.</p>
             {% if review.stored %}
             <table class="rev">
               <thead>
                 <tr>
                   <th>Apply</th>
                   <th>Kind</th>
-                  <th>From → To</th>
+                  <th>Spellings</th>
+                  <th>Canonical spelling</th>
                   <th>Rounds (this season)</th>
                   <th>Clubs</th>
                 </tr>
@@ -62,9 +86,10 @@
               <tbody>
                 {% for row in review.stored %}
                 <tr>
-                  <td><input type="checkbox" name="accept" value="{{ row.id }}" checked aria-label="Apply" /></td>
+                  <td><input type="checkbox" name="accept" value="{{ row.id }}" checked aria-label="Apply merge for {{ row.source }} and {{ row.target }}" /></td>
                   <td>{{ row.kind }}</td>
-                  <td>{{ row.source }} → <strong>{{ row.target }}</strong></td>
+                  <td class="spellings">{{ row.source }}<span class="sep">↔</span>{{ row.target }}</td>
+                  {{ canonical_pick(row) }}
                   <td>{{ row.rounds | join(", ") or "—" }}</td>
                   <td>{{ row.clubs | join("; ") or "—" }}</td>
                 </tr>
@@ -86,7 +111,8 @@
                   <th>Apply</th>
                   <th>Kind</th>
                   <th>Reason</th>
-                  <th>From → To</th>
+                  <th>Spellings</th>
+                  <th>Canonical spelling</th>
                   <th>Rounds</th>
                   <th>Clubs</th>
                 </tr>
@@ -94,10 +120,11 @@
               <tbody>
                 {% for row in review.suggestions %}
                 <tr>
-                  <td><input type="checkbox" name="accept" value="{{ row.id }}" checked aria-label="Apply" /></td>
+                  <td><input type="checkbox" name="accept" value="{{ row.id }}" checked aria-label="Apply merge for {{ row.source }} and {{ row.target }}" /></td>
                   <td>{{ row.kind }}</td>
                   <td>{{ row.reason }}</td>
-                  <td>{{ row.source }} → <strong>{{ row.target }}</strong></td>
+                  <td class="spellings">{{ row.source }}<span class="sep">↔</span>{{ row.target }}</td>
+                  {{ canonical_pick(row) }}
                   <td>{{ row.rounds | join(", ") or "—" }}</td>
                   <td>{{ row.clubs | join("; ") or "—" }}</td>
                 </tr>
@@ -138,5 +165,28 @@
       </div>
     </div>
   </div>
+  <script>
+    (function () {
+      function syncCanonicalPick(changed) {
+        var cell = changed.closest(".canonical-pick");
+        if (!cell) return;
+        var boxes = cell.querySelectorAll(".canon-choice");
+        if (changed.checked) {
+          boxes.forEach(function (b) {
+            if (b !== changed) b.checked = false;
+          });
+          return;
+        }
+        var any = Array.prototype.some.call(boxes, function (b) { return b.checked; });
+        if (!any) {
+          var forward = cell.querySelector('[data-role="forward"]');
+          if (forward) forward.checked = true;
+        }
+      }
+      document.querySelectorAll(".canon-choice").forEach(function (box) {
+        box.addEventListener("change", function () { syncCanonicalPick(box); });
+      });
+    })();
+  </script>
 </body>
 </html>

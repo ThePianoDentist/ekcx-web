@@ -9,6 +9,7 @@ from app.participants.domain.name_normalisation import (
     build_stored_maps_for_refresh,
     maps_for_accepted,
     new_suggestions,
+    rule_pair_for_suggestion,
 )
 from app.participants.data.models import RiderNameRule
 
@@ -55,6 +56,67 @@ def test_stored_rider_rule_applies():
     # Check:
     row = all_results["mens"]["1"][0]
     assert row["first_name"] == "Oliver"
+
+
+def test_maps_for_accepted_reverse_swaps_canonical():
+    suggestion = NameSuggestion(
+        id="new-rider:SMITH:Mike",
+        kind="rider",
+        reason="similarity",
+        source="SMITH, Mike",
+        target="SMITH, Michael",
+        rounds=["1", "2"],
+    )
+    rider_map, _ = maps_for_accepted([suggestion], {suggestion.id}, reverse_ids={suggestion.id})
+    assert rider_map[("SMITH", "Michael")] == ("SMITH", "Mike")
+    forward, _ = maps_for_accepted([suggestion], {suggestion.id})
+    assert forward[("SMITH", "Mike")] == ("SMITH", "Michael")
+
+
+def test_build_stored_maps_for_refresh_honours_reverse():
+    rules = LoadedRules(
+        rider_rows=[
+            RiderNameRule(
+                raw_last_name="HURST",
+                raw_first_name="Ann",
+                canonical_last_name="HURST",
+                canonical_first_name="Anne",
+                category="",
+                source="predefined",
+            )
+        ],
+        club_rows=[],
+    )
+    stored = [
+        NameSuggestion(
+            id="stored-rider:HURST:Ann",
+            kind="rider",
+            reason="stored",
+            source="HURST, Ann",
+            target="HURST, Anne",
+            rounds=["1"],
+        )
+    ]
+    rider_map, _ = build_stored_maps_for_refresh(
+        rules, stored, {stored[0].id}, {stored[0].id}
+    )
+    assert rider_map[("HURST", "Anne")] == ("HURST", "Ann")
+
+
+def test_rule_pair_for_suggestion_team_reverse():
+    item = NameSuggestion(
+        id="new-team:Foo",
+        kind="team",
+        reason="similarity",
+        source="VC Deal CC",
+        target="VC Deal Cycling Club",
+        rounds=["1"],
+    )
+    assert rule_pair_for_suggestion(item) == ("VC Deal CC", "VC Deal Cycling Club")
+    assert rule_pair_for_suggestion(item, reverse=True) == (
+        "VC Deal Cycling Club",
+        "VC Deal CC",
+    )
 
 
 def test_maps_for_accepted_skips_unchecked_stored():
