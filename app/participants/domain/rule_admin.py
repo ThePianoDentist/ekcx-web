@@ -30,6 +30,7 @@ class RuleListRow:
     source: str
     target: str
     source_label: str
+    reason: str | None
     is_active: bool
     created_at: datetime
     deactivated_at: Optional[datetime]
@@ -140,6 +141,7 @@ def list_rules(
                 source=f"{rule.raw_last_name}, {rule.raw_first_name}",
                 target=f"{rule.canonical_last_name}, {rule.canonical_first_name}",
                 source_label=rule.source,
+                reason=rule.reason,
                 is_active=rule.is_active,
                 created_at=rule.created_at,
                 deactivated_at=rule.deactivated_at,
@@ -159,6 +161,7 @@ def list_rules(
                 source=rule.raw_name,
                 target=rule.canonical_name,
                 source_label=rule.source,
+                reason=None,
                 is_active=rule.is_active,
                 created_at=rule.created_at,
                 deactivated_at=rule.deactivated_at,
