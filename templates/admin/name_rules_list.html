@@ -82,8 +82,12 @@
         {% if db_error %}
         <p style="color: #b91c1c;">{{ db_error }}</p>
         {% endif %}
-        {% if msg == "toggled" %}
-        <p style="color: #15803d;">Rule saved. To update standings, edit names on the linked race and save with season refresh there.</p>
+        {% if msg and msg.startswith("applied_") %}
+        <p style="color: #15803d;">Rule saved. {{ msg.split("_", 1)[1] }} race file(s) updated; season standings refreshed.</p>
+        {% elif msg == "created_no_exports" or msg == "saved_no_exports" %}
+        <p style="color: #15803d;">Rule saved. No matching ingested races were updated.</p>
+        {% elif msg == "applied_no_csv_change" %}
+        <p style="color: #15803d;">Rule saved. Selected races were already up to date; season standings refreshed.</p>
         {% endif %}
         {% if error %}
         <p style="color: #b91c1c;">{{ error }}</p>
@@ -101,13 +105,53 @@
           </label>
           <button type="submit">Show</button>
         </form>
-        <p style="font-size: 0.95em; color: #444; max-width: 52em; margin: 0 0 1em;">Disabling does not change past events. Edit them directly.</p>
+
+        <h2 style="font-size: 1.05em; margin: 0 0 0.5em;">Add rule</h2>
+        <form method="post" action="/admin/name-rules/{{ page }}/apply-preview" class="add-rule-form">
+          <input type="hidden" name="year" value="{{ year }}" />
+          <input type="hidden" name="active" value="{{ active }}" />
+          <input type="hidden" name="intent" value="create" />
+          {% if page == "riders" %}
+          <label>Raw last name
+            <input type="text" name="raw_last_name" required autocomplete="off" />
+          </label>
+          <label>Raw first name
+            <input type="text" name="raw_first_name" required autocomplete="off" />
+          </label>
+          <label>Canonical last name
+            <input type="text" name="canonical_last_name" required autocomplete="off" />
+          </label>
+          <label>Canonical first name
+            <input type="text" name="canonical_first_name" required autocomplete="off" />
+          </label>
+          <label>Reason (optional)
+            <input type="text" name="reason" autocomplete="off" />
+          </label>
+          {% else %}
+          <label>Raw team name
+            <input type="text" name="raw_name" required autocomplete="off" />
+          </label>
+          <label>Canonical team name
+            <input type="text" name="canonical_name" required autocomplete="off" />
+          </label>
+          {% endif %}
+          <div>
+            <button type="submit">Preview races to update</button>
+          </div>
+        </form>
+
+        <p style="font-size: 0.95em; color: #444; max-width: 52em; margin: 0 0 1em;">
+          Enabling or disabling a rule opens a preview where you choose which ingested rounds to rebuild from the original upload.
+        </p>
         <table style="width:100%; border-collapse: collapse; font-size: 0.95em;">
           <thead>
             <tr style="border-bottom: 2px solid #ddd; text-align: left;">
               <th style="padding: 6px;">Raw</th>
               <th style="padding: 6px;">Canonical</th>
               <th style="padding: 6px;">Source</th>
+              {% if page == "riders" %}
+              <th style="padding: 6px;">Reason</th>
+              {% endif %}
               <th style="padding: 6px;">Created</th>
               <th style="padding: 6px;">Races</th>
               <th style="padding: 6px;">Active</th>
@@ -119,6 +163,9 @@
               <td style="padding: 6px;">{{ row.source }}</td>
               <td style="padding: 6px;">{{ row.target }}</td>
               <td style="padding: 6px;">{{ row.source_label }}</td>
+              {% if page == "riders" %}
+              <td style="padding: 6px;">{{ row.reason or "—" }}</td>
+              {% endif %}
               <td style="padding: 6px;">{{ row.created_at }}</td>
               <td style="padding: 6px; font-family: ui-monospace, monospace; font-size: 0.9em;">
                 {% if row.touching_exports %}
@@ -130,12 +177,14 @@
                 {% endif %}
               </td>
               <td style="padding: 6px;">
-                <form method="post" action="/admin/name-rules/{% if page == 'riders' %}rider{% else %}club{% endif %}/{{ row.id }}/toggle" style="margin: 0; display: flex; align-items: center;">
+                <form method="post" action="/admin/name-rules/{{ page }}/apply-preview" style="margin: 0; display: flex; align-items: center;">
                   <input type="hidden" name="year" value="{{ year }}" />
                   <input type="hidden" name="active" value="{{ active }}" />
-                  <input type="hidden" name="list_page" value="{{ page }}" />
-                  <label class="rule-switch" title="{% if row.is_active %}Active — click to deactivate{% else %}Inactive — click to activate{% endif %}">
-                    <input type="checkbox" {% if row.is_active %}checked{% endif %} onchange="this.form.submit()" aria-label="{% if row.is_active %}Deactivate rule{% else %}Activate rule{% endif %}" />
+                  <input type="hidden" name="intent" value="toggle" />
+                  <input type="hidden" name="rule_id" value="{{ row.id }}" />
+                  <input type="hidden" name="intended_active" value="{% if row.is_active %}false{% else %}true{% endif %}" class="intended-active-field" />
+                  <label class="rule-switch" title="{% if row.is_active %}Active — click to change{% else %}Inactive — click to change{% endif %}">
+                    <input type="checkbox" class="rule-toggle-preview" {% if row.is_active %}checked{% endif %} aria-label="{% if row.is_active %}Deactivate rule{% else %}Activate rule{% endif %}" />
                     <span class="slider"></span>
                   </label>
                   <span class="status-label {% if row.is_active %}active{% else %}inactive{% endif %}">{% if row.is_active %}On{% else %}Off{% endif %}</span>
@@ -143,12 +192,27 @@
               </td>
             </tr>
             {% else %}
-            <tr><td colspan="6" style="padding: 12px;">No rules match this filter.</td></tr>
+            <tr><td colspan="{% if page == 'riders' %}7{% else %}6{% endif %}" style="padding: 12px;">No rules match this filter.</td></tr>
             {% endfor %}
           </tbody>
         </table>
+
+        {% if dialog_open %}
+        {% include "admin/name_rules_apply_dialog.html" %}
+        {% endif %}
       </div>
     </div>
   </div>
+  <script>
+  document.querySelectorAll(".rule-toggle-preview").forEach(function (input) {
+    input.addEventListener("click", function (e) {
+      e.preventDefault();
+      var form = input.closest("form");
+      var hidden = form && form.querySelector(".intended-active-field");
+      if (hidden) hidden.value = input.checked ? "false" : "true";
+      if (form) form.requestSubmit();
+    });
+  });
+  </script>
 </body>
 </html>

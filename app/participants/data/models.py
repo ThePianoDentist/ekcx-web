@@ -149,6 +149,7 @@ class RiderNameRule(Base):
         nullable=True,
     )
     source: Mapped[str] = mapped_column(String, nullable=False)
+    reason: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
         nullable=False,

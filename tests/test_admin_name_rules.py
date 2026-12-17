@@ -13,8 +13,9 @@ from sqlalchemy import func, select
 
 from app.db import session as db_session
 from app.events.data.models import Event
-from app.participants.data.models import Participant, RiderNameRule
+from app.participants.data.models import ClubNameRule, Participant, RiderNameRule
 from app.participants.domain.name_normalisation import LoadedRules, build_stored_maps
+from app.participants.domain.rule_apply import list_exports_for_rider_rule_apply
 from app.results.data.models import Result, ResultExport, ResultExportVersion
 from app.results.data import repository as results_repository
 from app.results.data.repository import INGEST_STATUS_INGESTED, mark_export_ingested
@@ -29,6 +30,11 @@ ADMIN_PASSWORD = "test-admin-password"
 ALIASED_CSV = (
     "Pos,Last Name,First Name,Team,Category,Gender\n"
     "1,NICHOLSON,Hannah,VC Deal,Ma40,F\n"
+)
+
+CANONICAL_CSV = (
+    "Pos,Last Name,First Name,Team,Category,Gender\n"
+    "1,MERRINGTON,Hannah,VC Deal,Ma40,F\n"
 )
 
 
@@ -84,6 +90,51 @@ def rules_admin_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     db_session._session_factory = None
 
 
+SMITH_CSV = (
+    "Pos,Last Name,First Name,Team,Category,Gender\n"
+    "1,SMITH,Alex,VC Deal,Ma40,M\n"
+)
+
+OTHER_CSV = (
+    "Pos,Last Name,First Name,Team,Category,Gender\n"
+    "1,OTHER,Rider,Club X,Ma40,M\n"
+)
+
+
+def _ingest_export(factory, csv_text: str, *, event_round: int = 1, filename: str = "senior_open.csv"):
+    with factory() as session:
+        event = session.scalar(select(Event).where(Event.round_number == event_round))
+        if event is None:
+            session.add(
+                Event(
+                    year=2026,
+                    round_number=event_round,
+                    name=f"Round {event_round}",
+                    status="completed",
+                )
+            )
+            session.flush()
+            event = session.scalar(select(Event).where(Event.round_number == event_round))
+        assert event is not None
+        export = ResultExport(
+            event_id=event.id,
+            filename=filename,
+            csv_text=csv_text,
+        )
+        session.add(export)
+        session.commit()
+        export_id = export.id
+
+    with factory() as session:
+        export = session.get(ResultExport, export_id)
+        assert export is not None
+        results_repository.record_csv_version(session, export, export.csv_text)
+        mark_export_ingested(session, export)
+        refresh_season_from_exports(session, 2026)
+        session.commit()
+    return export_id
+
+
 def test_inactive_rule_excluded_from_build_stored_maps():
     rules = LoadedRules(
         rider_rows=[
@@ -109,7 +160,7 @@ def test_name_rules_list_shows_rule_and_filter(rules_admin_env):
     assert response.status_code == 200
     assert "NICHOLSON" in response.text
     assert "MERRINGTON" in response.text
-    assert "Team name rules" not in response.text or "Teams" in response.text
+    assert "Preview races to update" in response.text
 
     teams = client.get("/admin/name-rules/teams?year=2026&active=active")
     assert teams.status_code == 200
@@ -120,42 +171,102 @@ def test_name_rules_list_shows_rule_and_filter(rules_admin_env):
     assert inactive.status_code == 200
     assert "No rules match" in inactive.text
 
-    placements = client.get("/admin/results/exports/1/placements?year=2026")
-    assert placements.status_code in (200, 404)
 
-
-def test_deactivate_rule_does_not_refresh_standings(rules_admin_env):
+def test_preview_lists_relevant_export_with_team(rules_admin_env):
     client, db_path = rules_admin_env
     factory = db_session.create_session_factory(db_path)
-    with factory() as session:
-        event = session.scalar(select(Event))
-        assert event is not None
-        session.add(
-            ResultExport(
-                event_id=event.id,
-                filename="senior_open.csv",
-                csv_text=ALIASED_CSV,
-            )
-        )
-        session.commit()
+    _ingest_export(factory, ALIASED_CSV)
+
+    preview = client.post(
+        "/admin/name-rules/riders/apply-preview",
+        data={
+            "year": "2026",
+            "active": "all",
+            "intent": "create",
+            "raw_last_name": "NICHOLSON",
+            "raw_first_name": "Hannah",
+            "canonical_last_name": "MERRINGTON",
+            "canonical_first_name": "Hannah",
+        },
+    )
+    assert preview.status_code == 200
+    assert "VC Deal" in preview.text
+    assert "name-rules-apply-dialog" in preview.text
+
+
+def test_preview_only_lists_export_where_rider_appears(rules_admin_env):
+    client, db_path = rules_admin_env
+    factory = db_session.create_session_factory(db_path)
+    _ingest_export(factory, ALIASED_CSV, event_round=1)
+    _ingest_export(factory, OTHER_CSV, event_round=2, filename="senior_open_r2.csv")
 
     with factory() as session:
-        export = session.scalar(select(ResultExport))
-        assert export is not None
-        results_repository.record_csv_version(session, export, export.csv_text)
-        mark_export_ingested(session, export)
+        rows = list_exports_for_rider_rule_apply(
+            session,
+            2026,
+            raw_last_name="NICHOLSON",
+            raw_first_name="Hannah",
+            canonical_last_name="MERRINGTON",
+            canonical_first_name="Hannah",
+        )
+        assert len(rows) == 1
+        assert "VC Deal" in rows[0].teams_display
+
+
+def test_apply_subset_updates_one_export_and_refreshes_standings(rules_admin_env):
+    client, db_path = rules_admin_env
+    factory = db_session.create_session_factory(db_path)
+    export_a = _ingest_export(factory, SMITH_CSV, event_round=1, filename="senior_open.csv")
+    export_b = _ingest_export(factory, SMITH_CSV, event_round=2, filename="senior_open_r2.csv")
+
+    with factory() as session:
+        standing_before = session.scalar(select(func.count()).select_from(Standing))
+
+    apply = client.post(
+        "/admin/name-rules/riders/apply",
+        data={
+            "year": "2026",
+            "active": "all",
+            "intent": "create",
+            "raw_last_name": "SMITH",
+            "raw_first_name": "Alex",
+            "canonical_last_name": "SMITH",
+            "canonical_first_name": "Alexander",
+            "export_ids": [str(export_a)],
+            "confirm_overwrite": "yes",
+        },
+        follow_redirects=False,
+    )
+    assert apply.status_code == 303
+
+    with factory() as session:
+        export_a_row = session.get(ResultExport, export_a)
+        export_b_row = session.get(ResultExport, export_b)
+        assert export_a_row is not None and export_b_row is not None
+        df_a = pd.read_csv(StringIO(export_a_row.csv_text))
+        df_b = pd.read_csv(StringIO(export_b_row.csv_text))
+        assert df_a.iloc[0]["First Name"] == "Alexander"
+        assert df_b.iloc[0]["First Name"] == "Alex"
+        rule = session.scalar(select(RiderNameRule).where(RiderNameRule.raw_last_name == "SMITH"))
+        assert rule is not None
+        standing_after = session.scalar(select(func.count()).select_from(Standing))
+        assert standing_after is not None and standing_after >= standing_before
+
+
+def test_toggle_off_subset_reverts_selected_export_from_v1(rules_admin_env):
+    client, db_path = rules_admin_env
+    factory = db_session.create_session_factory(db_path)
+    export_a = _ingest_export(factory, ALIASED_CSV, event_round=1, filename="senior_open.csv")
+    export_b = _ingest_export(factory, ALIASED_CSV, event_round=2, filename="senior_open_r2.csv")
+
+    with factory() as session:
+        for export_id in (export_a, export_b):
+            export = session.get(ResultExport, export_id)
+            assert export is not None
+            results_repository.record_csv_version(session, export, CANONICAL_CSV)
+            export.csv_text = CANONICAL_CSV
         refresh_season_from_exports(session, 2026)
         session.commit()
-
-    with factory() as session:
-        result = session.scalar(select(Result))
-        assert result is not None
-        assert result.raw_last_name == "NICHOLSON"
-        participant = session.get(Participant, result.participant_id)
-        assert participant is not None
-        assert participant.last_name == "MERRINGTON"
-
-    with factory() as session:
         rule = session.scalar(
             select(RiderNameRule).where(
                 RiderNameRule.raw_last_name == "NICHOLSON",
@@ -165,27 +276,137 @@ def test_deactivate_rule_does_not_refresh_standings(rules_admin_env):
         assert rule is not None
         rule_id = rule.id
 
-    toggle = client.post(
-        f"/admin/name-rules/rider/{rule_id}/toggle",
+    apply = client.post(
+        "/admin/name-rules/riders/apply",
         data={
             "year": "2026",
             "active": "all",
-            "list_page": "riders",
+            "intent": "toggle",
+            "rule_id": str(rule_id),
+            "intended_active": "false",
+            "raw_last_name": "NICHOLSON",
+            "raw_first_name": "Hannah",
+            "canonical_last_name": "MERRINGTON",
+            "canonical_first_name": "Hannah",
+            "export_ids": [str(export_a)],
+            "confirm_overwrite": "yes",
         },
         follow_redirects=False,
     )
-    assert toggle.status_code == 303
+    assert apply.status_code == 303
 
     with factory() as session:
         rule = session.get(RiderNameRule, rule_id)
         assert rule is not None
         assert rule.is_active is False
-        result = session.scalar(select(Result))
-        assert result is not None
-        participant = session.get(Participant, result.participant_id)
-        assert participant is not None
-        # Standings unchanged until user edits export and refreshes there.
-        assert participant.last_name == "MERRINGTON"
+        a = session.get(ResultExport, export_a)
+        b = session.get(ResultExport, export_b)
+        assert a is not None and b is not None
+        df_a = pd.read_csv(StringIO(a.csv_text))
+        df_b = pd.read_csv(StringIO(b.csv_text))
+        assert df_a.iloc[0]["Last Name"] == "NICHOLSON"
+        assert df_b.iloc[0]["Last Name"] == "MERRINGTON"
+
+
+def test_apply_without_exports_saves_rule_no_version_bump(rules_admin_env):
+    client, db_path = rules_admin_env
+    factory = db_session.create_session_factory(db_path)
+    export_id = _ingest_export(factory, OTHER_CSV)
+
+    apply = client.post(
+        "/admin/name-rules/riders/apply",
+        data={
+            "year": "2026",
+            "active": "all",
+            "intent": "create",
+            "raw_last_name": "NEW",
+            "raw_first_name": "Person",
+            "canonical_last_name": "NEWER",
+            "canonical_first_name": "Person",
+            "export_ids": [],
+        },
+        follow_redirects=False,
+    )
+    assert apply.status_code == 303
+    assert "created_no_exports" in apply.headers["location"]
+
+    with factory() as session:
+        rule = session.scalar(select(RiderNameRule).where(RiderNameRule.raw_last_name == "NEW"))
+        assert rule is not None
+        versions = session.scalars(
+            select(ResultExportVersion).where(ResultExportVersion.export_id == export_id)
+        ).all()
+        assert len(versions) == 1
+
+
+def test_apply_requires_confirm_overwrite_when_exports_selected(rules_admin_env):
+    client, db_path = rules_admin_env
+    factory = db_session.create_session_factory(db_path)
+    _ingest_export(factory, ALIASED_CSV)
+
+    apply = client.post(
+        "/admin/name-rules/riders/apply",
+        data={
+            "year": "2026",
+            "active": "all",
+            "intent": "create",
+            "raw_last_name": "NICHOLSON",
+            "raw_first_name": "Hannah",
+            "canonical_last_name": "MERRINGTON",
+            "canonical_first_name": "Hannah",
+            "export_ids": ["1"],
+        },
+        follow_redirects=False,
+    )
+    assert apply.status_code == 303
+    assert "error=" in apply.headers["location"]
+
+
+def test_club_rule_apply_preview_and_apply(rules_admin_env):
+    client, db_path = rules_admin_env
+    factory = db_session.create_session_factory(db_path)
+    csv_with_lec = (
+        "Pos,Last Name,First Name,Team,Category,Gender\n"
+        "1,Rider,One,LEC,Ma40,M\n"
+    )
+    _ingest_export(factory, csv_with_lec)
+
+    preview = client.post(
+        "/admin/name-rules/teams/apply-preview",
+        data={
+            "year": "2026",
+            "active": "all",
+            "intent": "create",
+            "raw_name": "LEC",
+            "canonical_name": "Limited Edition Cycling",
+        },
+    )
+    assert preview.status_code == 200
+    assert "Limited Edition Cycling" in preview.text or "LEC" in preview.text
+
+    with factory() as session:
+        export = session.scalar(select(ResultExport))
+        assert export is not None
+        export_id = export.id
+
+    apply = client.post(
+        "/admin/name-rules/teams/apply",
+        data={
+            "year": "2026",
+            "active": "all",
+            "intent": "create",
+            "raw_name": "NEWCLUB",
+            "canonical_name": "New Club Canonical",
+            "export_ids": [str(export_id)],
+            "confirm_overwrite": "yes",
+        },
+        follow_redirects=False,
+    )
+    assert apply.status_code == 303
+
+    with factory() as session:
+        rule = session.scalar(select(ClubNameRule).where(ClubNameRule.raw_name == "NEWCLUB"))
+        assert rule is not None
 
 
 def test_export_edit_bumps_csv_version(rules_admin_env):
