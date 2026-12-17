@@ -69,7 +69,13 @@ def apply_maps_to_csv(
         if "Team" in df.columns and pd.notna(row.get("Team")):
             team = str(row["Team"]).strip()
             if team:
-                new_team = resolve_canonical_name(team, team_map)
+                map_key = team
+                if team not in team_map:
+                    for raw, _canon in team_map.items():
+                        if raw.upper() == team.upper():
+                            map_key = raw
+                            break
+                new_team = resolve_canonical_name(map_key, team_map)
                 if new_team != team:
                     df.at[idx, "Team"] = new_team
                     changed = True
@@ -128,7 +134,10 @@ def _csv_reflects_suggestion(
         )
         return has_canon and not still_raw
     raw_name, canon_name = pair
-    return canon_name in names.teams and raw_name not in names.teams
+    teams_upper = {t.upper() for t in names.teams}
+    has_canon = any(t.upper() == canon_name.upper() for t in names.teams)
+    still_raw = raw_name.upper() in teams_upper
+    return has_canon and not still_raw
 
 
 def rewrite_season_export_csvs(

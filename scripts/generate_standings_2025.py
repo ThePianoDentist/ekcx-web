@@ -106,6 +106,8 @@ def find_similar_teams(teams: set, threshold: float = 0.8) -> List[Tuple[str, st
     for i, team1 in enumerate(teams_list):
         for team2 in teams_list[i+1:]:
             if team1 and team2:
+                if team1.upper() == team2.upper():
+                    continue
                 # Calculate similarity
                 similarity = difflib.SequenceMatcher(None, team1.upper(), team2.upper()).ratio()
                 if similarity >= threshold:
@@ -488,19 +490,11 @@ def normalize_rider_and_team_names(
     # Predefined team name normalizations (abbreviations, known variations)
     predefined_team_normalizations = {
         'LEC': 'Limited Edition Cycling',
-        'lec': 'Limited Edition Cycling',
-        'Lec': 'Limited Edition Cycling',
         'VCL': 'VC Londres',
-        'Vcl': 'VC Londres',
-        'vcl': 'VC Londres',
         # Abbreviations used in the Duke of York export; full names are in other rounds.
         'SDW': 'Southborough & District Whls',
-        'Sdw': 'Southborough & District Whls',
-        'sdw': 'Southborough & District Whls',
         'Morden CC': 'Morden Cycle Racing Club',
         'SFA': 'San Fairy Ann CC',
-        'Sfa': 'San Fairy Ann CC',
-        'sfa': 'San Fairy Ann CC',
         'Bigfoot Youth Cycle Club Ltd': 'Bigfoot CC',
         'Kingston': 'Kingston Wheelers CC',
         # Round 3 women export shortened the club to the town name.
@@ -523,6 +517,15 @@ def normalize_rider_and_team_names(
                     team_name = result['team']
                     all_teams.add(team_name)
                     team_counts[team_name] += 1
+
+    if stored_team_rules:
+        for team_name in all_teams:
+            if team_name in team_normalizations:
+                continue
+            for raw, canon in stored_team_rules.items():
+                if team_name.upper() == raw.upper():
+                    team_normalizations[team_name] = canon
+                    break
     
     # Pass 1: Exact matches after uppercasing (case-insensitive duplicates)
     rider_map = {}
@@ -542,6 +545,22 @@ def normalize_rider_and_team_names(
             if existing != target:
                 rider_normalizations[existing] = target
                 _log(f"Rider normalized (exact match): {existing} -> {target}")
+
+    team_case_map: Dict[str, str] = {}
+    for team_name in sorted(all_teams):
+        key = team_name.upper()
+        if key not in team_case_map:
+            team_case_map[key] = team_name
+        else:
+            existing = team_case_map[key]
+            target = choose_team_target(team_name, existing, team_counts)
+            team_case_map[key] = target
+            if team_name != target:
+                team_normalizations[team_name] = target
+                _log(f"Team normalized (exact match): '{team_name}' -> '{target}'")
+            if existing != target:
+                team_normalizations[existing] = target
+                _log(f"Team normalized (exact match): '{existing}' -> '{target}'")
     
     # Pass 1.5: Add predefined rider normalizations (before similarity matching)
     # Handle predefined normalizations with case-insensitive matching
@@ -632,12 +651,14 @@ def normalize_rider_and_team_names(
             team_normalizations[team2] = target
             _log(f"Team normalized: '{team2}' -> '{target}'")
     
-    # Pass 4: Add predefined team normalizations
+    # Pass 4: Add predefined team normalizations (case-insensitive on ingest spellings)
     if use_script_predefined:
-        for original, normalized in predefined_team_normalizations.items():
-            if original not in team_normalizations:
-                team_normalizations[original] = normalized
-                _log(f"Team normalized (predefined): '{original}' -> '{normalized}'")
+        for team_name in all_teams:
+            team_upper = team_name.upper()
+            for original, normalized in predefined_team_normalizations.items():
+                if team_upper == original.upper() and team_name not in team_normalizations:
+                    team_normalizations[team_name] = normalized
+                    _log(f"Team normalized (predefined): '{team_name}' -> '{normalized}'")
 
     if not apply_to_results:
         return rider_normalizations, team_normalizations
