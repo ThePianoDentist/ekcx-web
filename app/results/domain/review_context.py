@@ -28,17 +28,24 @@ class ExportReviewContext:
     suggestions: List[NameSuggestion]
 
 
+def _rider_spelling_in_export(last: str, first: str, export_names: ExportNameRows) -> bool:
+    want_last = last.upper()
+    want_first = first.upper()
+    for row_last, row_first in export_names.riders:
+        if row_last.upper() == want_last and row_first.upper() == want_first:
+            return True
+    return False
+
+
 def _touches_export(suggestion: NameSuggestion, export_names: ExportNameRows) -> bool:
+    """Include a suggestion when this export contains either spelling in the pair."""
     if suggestion.kind == "rider":
-        parts = [p.strip() for p in suggestion.source.split(",", 1)]
-        if len(parts) != 2:
-            return False
-        source = (parts[0].upper(), parts[1].upper())
-        for last, first in export_names.riders:
-            if last.upper() == source[0] and first.upper() == source[1]:
+        for label in (suggestion.source, suggestion.target):
+            parts = [p.strip() for p in label.split(",", 1)]
+            if len(parts) == 2 and _rider_spelling_in_export(parts[0], parts[1], export_names):
                 return True
         return False
-    return suggestion.source in export_names.teams
+    return suggestion.source in export_names.teams or suggestion.target in export_names.teams
 
 
 def build_export_review(session: Session, export: ResultExport, year: int) -> ExportReviewContext:
