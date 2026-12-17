@@ -1,6 +1,6 @@
 # Handoff: per-export scope for name rules (“David fix”)
 
-**Status:** Not implemented. **Supersedes part of** [ADR 0001](../adr/0001-admin-name-rules-selective-round-apply.md) (CSV rewrite applying **all** active rules on selected exports).
+**Status:** Implemented (see [ADR 0002](../adr/0002-rule-export-scope.md)). **Supersedes part of** [ADR 0001](../adr/0001-admin-name-rules-selective-round-apply.md) (CSV rewrite applying **all** active rules on selected exports).
 
 ## Problem (operator story)
 

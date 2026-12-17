@@ -12,6 +12,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.participants.data.models import ClubNameRule, RiderNameRule
+from app.participants.domain.rule_scope import (
+    export_ids_in_scope_for_club_rule,
+    export_ids_in_scope_for_rider_rule,
+)
 from app.results.data import repository
 from app.results.data.repository import INGEST_STATUS_INGESTED
 from app.results.domain.export_link_label import export_link_label
@@ -85,19 +89,20 @@ def exports_touched_by_rider_rule(
     year: int,
     rule: RiderNameRule,
 ) -> List[ExportTouchRow]:
+    scoped = export_ids_in_scope_for_rider_rule(session, rule.id)
     out: List[ExportTouchRow] = []
     for export, event in repository.list_exports_for_year(session, year):
         if export.ingest_status != INGEST_STATUS_INGESTED:
             continue
-        names = names_in_csv(export.csv_text)
-        if _rider_rule_matches_csv(rule, names):
-            out.append(
-                ExportTouchRow(
-                    export_id=export.id,
-                    link_label=export_link_label(event, export.filename),
-                    filename=export.filename,
-                )
+        if export.id not in scoped:
+            continue
+        out.append(
+            ExportTouchRow(
+                export_id=export.id,
+                link_label=export_link_label(event, export.filename),
+                filename=export.filename,
             )
+        )
     return sorted(out, key=lambda row: row.link_label)
 
 
@@ -106,19 +111,20 @@ def exports_touched_by_club_rule(
     year: int,
     rule: ClubNameRule,
 ) -> List[ExportTouchRow]:
+    scoped = export_ids_in_scope_for_club_rule(session, rule.id)
     out: List[ExportTouchRow] = []
     for export, event in repository.list_exports_for_year(session, year):
         if export.ingest_status != INGEST_STATUS_INGESTED:
             continue
-        names = names_in_csv(export.csv_text)
-        if _club_rule_matches_csv(rule, names):
-            out.append(
-                ExportTouchRow(
-                    export_id=export.id,
-                    link_label=export_link_label(event, export.filename),
-                    filename=export.filename,
-                )
+        if export.id not in scoped:
+            continue
+        out.append(
+            ExportTouchRow(
+                export_id=export.id,
+                link_label=export_link_label(event, export.filename),
+                filename=export.filename,
             )
+        )
     return sorted(out, key=lambda row: row.link_label)
 
 

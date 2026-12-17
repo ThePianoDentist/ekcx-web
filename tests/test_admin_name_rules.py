@@ -16,7 +16,16 @@ from app.events.data.models import Event
 from app.participants.data.models import ClubNameRule, Participant, RiderNameRule
 from app.participants.domain.name_normalisation import LoadedRules, build_stored_maps
 from app.participants.domain.rule_admin import list_rules
-from app.participants.domain.rule_apply import list_exports_for_rider_rule_apply
+from app.participants.domain.rule_apply import (
+    create_or_update_rider_rule,
+    list_exports_for_rider_rule_apply,
+    persist_rule_export_scope_for_year,
+    rebuild_selected_exports_from_v1,
+)
+from app.participants.domain.rule_scope import (
+    backfill_rule_export_scopes,
+    export_ids_in_scope_for_rider_rule,
+)
 from app.results.data.models import Result, ResultExport, ResultExportVersion
 from app.results.data import repository as results_repository
 from app.results.data.repository import INGEST_STATUS_INGESTED, mark_export_ingested
@@ -527,3 +536,95 @@ def test_list_rules_hides_identity_rider_rule(rules_admin_env):
             row.source == "MERRINGTON, Hannah" and row.target == "MERRINGTON, Hannah"
             for row in rows
         )
+
+
+DAVID_R1_CSV = (
+    "Pos,Last Name,First Name,Team,Category,Gender\n"
+    "1,WILLIAMS,David,VC Deal,Ma40,M\n"
+    "2,JONES,Billy,VC Deal,Ma40,M\n"
+)
+DAVID_R2_CSV = (
+    "Pos,Last Name,First Name,Team,Category,Gender\n"
+    "1,WILLIAMS,David,VC Deal,Ma40,M\n"
+)
+
+
+def test_scoped_rebuild_david_and_billy_do_not_cross_rounds(rules_admin_env):
+    # Setup:
+    _, db_path = rules_admin_env
+    factory = db_session.create_session_factory(db_path)
+    export_r1 = _ingest_export(
+        factory, DAVID_R1_CSV, event_round=1, filename="senior_open.csv"
+    )
+    export_r2 = _ingest_export(
+        factory, DAVID_R2_CSV, event_round=2, filename="senior_open_r2.csv"
+    )
+    with factory() as session:
+        david = create_or_update_rider_rule(
+            session,
+            raw_last_name="WILLIAMS",
+            raw_first_name="David",
+            canonical_last_name="WILLIAMS",
+            canonical_first_name="Dave",
+            reason="NICKNAME",
+        )
+        billy = create_or_update_rider_rule(
+            session,
+            raw_last_name="JONES",
+            raw_first_name="Billy",
+            canonical_last_name="JONES",
+            canonical_first_name="Bill",
+            reason="NICKNAME",
+        )
+        persist_rule_export_scope_for_year(
+            session, kind="rider", rule_id=david.id, year=2026, export_ids=[export_r2]
+        )
+        persist_rule_export_scope_for_year(
+            session, kind="rider", rule_id=billy.id, year=2026, export_ids=[export_r1]
+        )
+        rebuild_selected_exports_from_v1(session, 2026, [export_r1])
+        session.commit()
+
+    # Run:
+    with factory() as session:
+        r1 = session.get(ResultExport, export_r1)
+        r2 = session.get(ResultExport, export_r2)
+        assert r1 is not None and r2 is not None
+        df1 = pd.read_csv(StringIO(r1.csv_text))
+        df2 = pd.read_csv(StringIO(r2.csv_text))
+
+    # Check:
+    david_r1 = df1[df1["Last Name"] == "WILLIAMS"]
+    billy_r1 = df1[df1["Last Name"] == "JONES"]
+    assert david_r1.iloc[0]["First Name"] == "David"
+    assert billy_r1.iloc[0]["First Name"] == "Bill"
+    assert df2.iloc[0]["First Name"] == "David"
+
+
+def test_backfill_scopes_rules_to_all_ingested_exports(rules_admin_env):
+    # Setup:
+    _, db_path = rules_admin_env
+    factory = db_session.create_session_factory(db_path)
+    export_a = _ingest_export(factory, SMITH_CSV, event_round=1)
+    export_b = _ingest_export(factory, SMITH_CSV, event_round=2, filename="senior_open_r2.csv")
+    with factory() as session:
+        rule = RiderNameRule(
+            raw_last_name="SMITH",
+            raw_first_name="Alex",
+            canonical_last_name="SMITH",
+            canonical_first_name="Alexander",
+            category="",
+            source="test",
+        )
+        session.add(rule)
+        session.commit()
+        rule_id = rule.id
+
+    # Run:
+    with factory() as session:
+        backfill_rule_export_scopes(session)
+        session.commit()
+        scoped = export_ids_in_scope_for_rider_rule(session, rule_id)
+
+    # Check:
+    assert scoped == {export_a, export_b}

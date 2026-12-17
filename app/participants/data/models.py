@@ -164,6 +164,25 @@ class RiderNameRule(Base):
     deactivated_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
     event: Mapped[Optional["Event"]] = relationship()
+    export_scopes: Mapped[List["RiderNameRuleExport"]] = relationship(
+        back_populates="rule",
+        cascade="all, delete-orphan",
+    )
+
+
+class RiderNameRuleExport(Base):
+    __tablename__ = "rider_name_rule_exports"
+
+    rule_id: Mapped[int] = mapped_column(
+        ForeignKey("rider_name_rules.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    export_id: Mapped[int] = mapped_column(
+        ForeignKey("result_exports.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+
+    rule: Mapped["RiderNameRule"] = relationship(back_populates="export_scopes")
 
 
 class ClubNameRule(Base):
@@ -188,3 +207,22 @@ class ClubNameRule(Base):
         server_default=text("1"),
     )
     deactivated_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    export_scopes: Mapped[List["ClubNameRuleExport"]] = relationship(
+        back_populates="rule",
+        cascade="all, delete-orphan",
+    )
+
+
+class ClubNameRuleExport(Base):
+    __tablename__ = "club_name_rule_exports"
+
+    rule_id: Mapped[int] = mapped_column(
+        ForeignKey("club_name_rules.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    export_id: Mapped[int] = mapped_column(
+        ForeignKey("result_exports.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+
+    rule: Mapped["ClubNameRule"] = relationship(back_populates="export_scopes")

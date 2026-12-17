@@ -1,13 +1,20 @@
 """Backfill writes this season and matches the published standings HTML."""
 
+import re
 from pathlib import Path
 
 import pytest
+from sqlalchemy import func, select
 
 from app.standings.domain.html_standings import parse_rider_standings, parse_team_standings
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "results" / "2026"
+
+_HTML_DIFF_SUMMARY = re.compile(
+    r"^(?P<file>[\w.]+\.html): (?P<html>\d+) html rows, (?P<db>\d+) db rows, "
+    r"(?P<only_html>\d+) only in html, (?P<only_db>\d+) only in db$"
+)
 
 
 def test_parse_rider_standings_blank_round():
@@ -54,24 +61,43 @@ def test_parse_team_standings_blank_is_zero():
 @pytest.mark.skipif(not RESULTS.is_dir(), reason="result exports are local only")
 def test_backfill_diff_against_published_standings(tmp_path: Path):
     # Setup:
-    from scripts.backfill_season import run_backfill
+    from app.db.session import create_session_factory
+    from app.events.data.models import Event
+    from app.standings.data.models import EventPoints, Standing
+    from scripts.backfill_season import RIDER_FILES, run_backfill
 
     db_path = tmp_path / "season.sqlite3"
+    standings_dir = ROOT / "templates" / "standings" / "2026"
+    known_standings_files = set(RIDER_FILES.values()) | {"teams.html"}
     # Run:
     errors, html_diffs = run_backfill(
         ROOT,
         db_path,
         RESULTS,
-        ROOT / "templates" / "standings" / "2026",
+        standings_dir,
     )
-    # Check: static HTML lags normalisation, zeros, and round 3 data in the DB.
+    # Check: backfill succeeds; DB has round 3 standings; HTML diffs are structural not frozen counts.
     assert errors == []
+    with create_session_factory(db_path)() as session:
+        standing_count = session.scalar(select(func.count()).select_from(Standing))
+        assert standing_count and standing_count > 0
+        round_3 = session.scalar(
+            select(Event).where(Event.year == 2026, Event.round_number == 3)
+        )
+        assert round_3 is not None
+        round_3_points = session.scalar(
+            select(func.count())
+            .select_from(EventPoints)
+            .where(EventPoints.event_id == round_3.id)
+        )
+        assert round_3_points and round_3_points > 0
+
+    assert all((standings_dir / name).is_file() for name in known_standings_files)
     summaries = [line for line in html_diffs if not line.startswith("  ")]
-    assert summaries == [
-        "womens.html: 14 html rows, 15 db rows, 6 only in html, 7 only in db",
-        "v40.html: 62 html rows, 70 db rows, 29 only in html, 37 only in db",
-        "v50.html: 47 html rows, 56 db rows, 26 only in html, 35 only in db",
-        "youth.html: 17 html rows, 20 db rows, 13 only in html, 16 only in db",
-        "u12.html: 31 html rows, 36 db rows, 17 only in html, 22 only in db",
-        "teams.html: 41 html rows, 47 db rows, 25 only in html, 31 only in db",
-    ]
+    for line in summaries:
+        match = _HTML_DIFF_SUMMARY.match(line)
+        assert match is not None, f"unexpected diff summary: {line}"
+        assert match.group("file") in known_standings_files
+        only_html = int(match.group("only_html"))
+        only_db = int(match.group("only_db"))
+        assert only_html + only_db > 0

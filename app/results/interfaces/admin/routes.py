@@ -20,6 +20,7 @@ from app.participants.domain.name_normalisation import (
     upsert_accepted_suggestions,
     upsert_reversed_stored_rules,
 )
+from app.participants.domain.rule_scope import sync_ingest_scopes_from_review
 from app.results.data import repository
 from app.results.data.models import ResultExport
 from app.results.data.repository import INGEST_STATUS_INGESTED
@@ -271,38 +272,42 @@ async def export_confirm(
             reverse_ids,
         )
 
-        upsert_accepted_suggestions(
+        touched = upsert_accepted_suggestions(
             session,
             review.suggestions,
             accepted_ids,
             source="admin",
             reverse_ids=reverse_ids,
         )
-        upsert_reversed_stored_rules(
+        touched |= upsert_reversed_stored_rules(
             session,
             review.stored,
             accepted_ids,
             reverse_ids,
             source="admin",
         )
-        session.flush()
-        rules = load_rules(session)
-        stored_rider, stored_team = build_stored_maps_for_refresh(
-            rules, review.stored, accepted_ids, set()
+        sync_ingest_scopes_from_review(
+            session,
+            year,
+            touched=touched,
+            stored_suggestions=review.stored,
+            accepted_ids=accepted_ids,
+            pending_export_id=export.id,
         )
         rewrite_season_export_csvs(
             session,
             year,
-            stored_rider,
-            stored_team,
             pending_export_id=export.id,
+            stored_suggestions=review.stored,
+            accepted_ids=accepted_ids,
+            reverse_ids=reverse_ids,
         )
         _finish_ingest(
             session,
             export,
             year,
-            stored_rider_rules=stored_rider,
-            stored_team_rules=stored_team,
+            stored_rider_rules={},
+            stored_team_rules={},
         )
         session.commit()
     except ConfirmValidationError as exc:
