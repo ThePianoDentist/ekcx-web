@@ -58,6 +58,22 @@ R2_CSV = (
     "1,SMITH,Mike,VC Deal CC,Ma40,M\n"
     "2,HURST,Ann,VC Deal,Ma40,F\n"
 )
+WOMENS_R1_CSV = (
+    "Pos,Last Name,First Name,Team,Category,Gender\n"
+    "1,MASON,Ana,4T+ Cyclopark,Junior,W\n"
+)
+WOMENS_R4_CSV = (
+    "Pos,Last Name,First Name,Team,Category,Gender\n"
+    "1,MASON,Anna,4T,Junior,W\n"
+)
+YOUTH_R2_CSV = (
+    "Pos,Last Name,First Name,Team,Category,Gender\n"
+    "1,LAWTON,Elisah,Southborough & District Whls,Youth U14,M\n"
+)
+YOUTH_R4_CSV = (
+    "Pos,Last Name,First Name,Team,Category,Gender\n"
+    "1,LAWTON,Elijah,Southborough & District Whls,Youth U16,M\n"
+)
 
 
 def main() -> int:
@@ -70,7 +86,7 @@ def main() -> int:
         session.execute(delete(Event))
         session.flush()
 
-        for rnd in (1, 2):
+        for rnd in (1, 2, 4):
             session.add(
                 Event(
                     year=2026,
@@ -83,13 +99,30 @@ def main() -> int:
 
         e1 = session.scalar(select(Event).where(Event.round_number == 1))
         e2 = session.scalar(select(Event).where(Event.round_number == 2))
-        assert e1 is not None and e2 is not None
+        e4 = session.scalar(select(Event).where(Event.round_number == 4))
+        assert e1 is not None and e2 is not None and e4 is not None
 
         session.add(
             ResultExport(
                 event_id=e1.id,
                 filename="EKCX 2026 Demo R1 Elite Open-r5-.csv",
                 csv_text=R1_CSV,
+                ingest_status=INGEST_STATUS_INGESTED,
+            )
+        )
+        session.add(
+            ResultExport(
+                event_id=e1.id,
+                filename="EKCX 2026 Demo R1 Elite Women-r5-.csv",
+                csv_text=WOMENS_R1_CSV,
+                ingest_status=INGEST_STATUS_INGESTED,
+            )
+        )
+        session.add(
+            ResultExport(
+                event_id=e2.id,
+                filename="EKCX 2026 Demo R2 Youth-r3-.csv",
+                csv_text=YOUTH_R2_CSV,
                 ingest_status=INGEST_STATUS_INGESTED,
             )
         )
@@ -100,6 +133,20 @@ def main() -> int:
             ingest_status=INGEST_STATUS_PENDING_REVIEW,
         )
         session.add(pending)
+        pending_womens = ResultExport(
+            event_id=e4.id,
+            filename="EKCX 2026 Lydden R4 Elite Women-r5-.csv",
+            csv_text=WOMENS_R4_CSV,
+            ingest_status=INGEST_STATUS_PENDING_REVIEW,
+        )
+        session.add(pending_womens)
+        pending_youth = ResultExport(
+            event_id=e4.id,
+            filename="EKCX 2026 Lydden R4 Youth-r3-.csv",
+            csv_text=YOUTH_R4_CSV,
+            ingest_status=INGEST_STATUS_PENDING_REVIEW,
+        )
+        session.add(pending_youth)
         session.add(
             RiderNameRule(
                 raw_last_name="HURST",
@@ -120,10 +167,20 @@ def main() -> int:
 
         session.commit()
         export_id = pending.id
+        womens_export_id = pending_womens.id
+        youth_export_id = pending_youth.id
 
     print(f"Seeded {db_path}")
     print(f"Admin: {DEMO_EMAIL} / {DEMO_PASSWORD}")
-    print(f"Review: http://127.0.0.1:8765/admin/results/exports/{export_id}/review?year=2026")
+    print(f"Review (mens R2): http://127.0.0.1:8765/admin/results/exports/{export_id}/review?year=2026")
+    print(
+        f"Review (womens R4 Anna/Ana): "
+        f"http://127.0.0.1:8765/admin/results/exports/{womens_export_id}/review?year=2026"
+    )
+    print(
+        f"Review (youth R4 Elijah only): "
+        f"http://127.0.0.1:8765/admin/results/exports/{youth_export_id}/review?year=2026"
+    )
     return 0
 
 

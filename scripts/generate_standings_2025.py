@@ -327,6 +327,34 @@ def are_names_similar(name1: str, name2: str, max_distance: int = 1, allow_typos
     return False
 
 
+def are_same_surname_forenames_similar(first1: str, first2: str) -> bool:
+    """Forename similarity when surnames already match.
+
+    Global ``are_names_similar`` skips typo matching below 4 characters to avoid false
+    positives (e.g. Tom vs Tim with no surname). Same-surname pairs can safely allow
+    shorter names and prefix variants (Anna vs Ana).
+    """
+    if are_names_similar(first1, first2, allow_typos=True):
+        return True
+    a = first1.upper().strip()
+    b = first2.upper().strip()
+    if not a or not b or a == b:
+        return False
+    if min(len(a), len(b)) < 3:
+        return False
+    shorter, longer = (a, b) if len(a) <= len(b) else (b, a)
+    if longer.startswith(shorter) and len(longer) - len(shorter) <= 1:
+        return True
+    # Anna vs Ana: edit distance 1 but not a prefix; skip same-length 3-char pairs (Tom/Tim).
+    distance = levenshtein_distance(a, b)
+    if distance == 1:
+        if len(a) != len(b):
+            return True
+        if len(a) >= 4:
+            return True
+    return False
+
+
 def find_similar_riders(riders: List[Tuple[str, str]]) -> List[Tuple[Tuple[str, str], Tuple[str, str]]]:
     """Find similar rider names that might need normalization."""
     similar = []
@@ -347,7 +375,7 @@ def find_similar_riders(riders: List[Tuple[str, str]]) -> List[Tuple[Tuple[str, 
             
             # If one matches exactly and the other is similar, they're likely the same person
             # This is the most reliable case - one name is exact, other has a variation/typo
-            if last_match and are_names_similar(first1, first2, allow_typos=True):
+            if last_match and are_same_surname_forenames_similar(first1, first2):
                 similar.append(((last1, first1), (last2, first2)))
             elif first_match and are_names_similar(last1, last2, allow_typos=True):
                 similar.append(((last1, first1), (last2, first2)))

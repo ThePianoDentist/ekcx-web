@@ -198,6 +198,23 @@ class TestFindSimilarRiders:
         # Exact matches are filtered out in find_similar_riders
         assert len(similar) == 0  # Because they match exactly (case insensitive)
 
+    def test_same_surname_short_forename_prefix(self):
+        """Anna vs Ana on the same surname (below global 4-char typo threshold)."""
+        riders = [
+            ("MASON", "Anna"),
+            ("MASON", "Ana"),
+        ]
+        similar = find_similar_riders(riders)
+        assert len(similar) == 1
+
+    def test_same_surname_different_short_forenames_no_match(self):
+        """Do not merge arbitrary 3-letter forenames on the same surname."""
+        riders = [
+            ("SMITH", "Tom"),
+            ("SMITH", "Tim"),
+        ]
+        assert find_similar_riders(riders) == []
+
 
 class TestDetermineCategoryFromFilename:
     """Tests for the determine_category_from_filename function."""
