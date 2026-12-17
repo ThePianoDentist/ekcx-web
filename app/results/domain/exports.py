@@ -92,6 +92,23 @@ def duplicate_race_message(
     return f"Round {round_number} already has a {label} file ({other.filename})."
 
 
+EXPORT_LIST_SORTS = frozenset({"uploaded", "round", "filename", "ingest"})
+EXPORT_LIST_DIRECTIONS = frozenset({"asc", "desc"})
+
+
+def normalize_export_list_sort(
+    sort: str | None,
+    direction: str | None,
+) -> tuple[str, str]:
+    normalized_sort = (sort or "uploaded").lower()
+    normalized_direction = (direction or "desc").lower()
+    if normalized_sort not in EXPORT_LIST_SORTS:
+        normalized_sort = "uploaded"
+    if normalized_direction not in EXPORT_LIST_DIRECTIONS:
+        normalized_direction = "desc"
+    return normalized_sort, normalized_direction
+
+
 @dataclass(frozen=True)
 class ExportListingRow:
     round_number: int
@@ -107,6 +124,34 @@ class ExportListingRow:
     latest_version: Optional[int] = None
 
 
+def sort_export_listing_rows(
+    rows: list[ExportListingRow],
+    sort: str = "uploaded",
+    direction: str = "desc",
+) -> list[ExportListingRow]:
+    sort, direction = normalize_export_list_sort(sort, direction)
+    desc = direction == "desc"
+
+    if sort == "uploaded":
+        with_ts = [r for r in rows if r.uploaded_at is not None]
+        without_ts = [r for r in rows if r.uploaded_at is None]
+        with_ts.sort(key=lambda r: r.uploaded_at, reverse=desc)
+        without_ts.sort(key=lambda r: (r.round_number, r.filename.lower()))
+        return with_ts + without_ts if desc else without_ts + with_ts
+
+    if sort == "round":
+        key = lambda r: (r.round_number, r.filename.lower())
+        return sorted(rows, key=key, reverse=desc)
+
+    if sort == "filename":
+        key = lambda r: (r.filename.lower(), r.round_number)
+        return sorted(rows, key=key, reverse=desc)
+
+    # ingest
+    key = lambda r: ((r.ingest_status or "").lower(), r.round_number, r.filename.lower())
+    return sorted(rows, key=key, reverse=desc)
+
+
 def versioned_csv_filename(filename: str, version: int) -> str:
     return f"{Path(filename).stem}.v{version}.csv"
 
@@ -115,6 +160,8 @@ def list_exports_for_season(
     session: Session,
     year: int,
     results_root: Optional[Path] = None,
+    sort: str = "uploaded",
+    direction: str = "desc",
 ) -> list[ExportListingRow]:
     root = results_root or get_results_root()
     db_rows = repository.list_exports_for_year(session, year)
@@ -177,7 +224,7 @@ def list_exports_for_season(
                     standings_category=standings_category_for_filename(path.name),
                 )
 
-    return sorted(by_key.values(), key=lambda r: (r.round_number, r.filename))
+    return sort_export_listing_rows(list(by_key.values()), sort=sort, direction=direction)
 
 
 def store_export_from_path(

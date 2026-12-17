@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import APIRouter, File, Form, UploadFile
+from fastapi import APIRouter, File, Form, Query, UploadFile
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import joinedload
@@ -27,6 +27,7 @@ from app.results.domain.exports import (
     ExportError,
     duplicate_race_message,
     list_exports_for_season,
+    normalize_export_list_sort,
     next_upload_round,
     store_upload,
     versioned_csv_filename,
@@ -67,13 +68,24 @@ def _parse_id_list(values: list[str] | None) -> set[str]:
 
 
 @router.get("/", response_class=HTMLResponse)
-async def results_index(request: Request, year: int = 2026):
+async def results_index(
+    request: Request,
+    year: int = 2026,
+    sort: str | None = None,
+    direction: str | None = Query(None, alias="dir"),
+):
     rows = []
     db_error = None
+    list_sort, list_direction = normalize_export_list_sort(sort, direction)
     factory = get_session_factory()
     session = factory()
     try:
-        rows = list_exports_for_season(session, year)
+        rows = list_exports_for_season(
+            session,
+            year,
+            sort=list_sort,
+            direction=list_direction,
+        )
     except OperationalError:
         db_error = "Database not available. Run make db-upgrade and db-backfill."
     finally:
@@ -87,6 +99,8 @@ async def results_index(request: Request, year: int = 2026):
             "rows": rows,
             "msg": msg,
             "db_error": db_error,
+            "sort": list_sort,
+            "direction": list_direction,
         },
     )
 
