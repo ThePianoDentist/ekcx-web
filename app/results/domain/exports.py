@@ -54,11 +54,41 @@ def race_label(category: str) -> str:
     return _RACE_LABELS.get(category, category)
 
 
+def _race_categories_for_event(session: Session, event_id: int) -> set[str]:
+    categories: set[str] = set()
+    for row in repository.exports_for_event(session, event_id):
+        category = determine_category_from_filename(row.filename)
+        if category not in {"skip", "unknown"}:
+            categories.add(category)
+    return categories
+
+
 def next_upload_round(session: Session, year: int) -> int:
-    """One past the latest round that already has any file, even if a category is missing."""
+    """Default round for the next upload.
+
+    Stays on the latest round with exports while it is still missing races compared
+    to the previous round that has exports. Advances one past that round when complete.
+  """
     latest = repository.latest_uploaded_round(session, year)
     if latest is None:
         return 1
+
+    latest_event = repository.find_event(session, year, latest)
+    if latest_event is None:
+        return latest
+
+    have = _race_categories_for_event(session, latest_event.id)
+    prior = repository.prior_uploaded_round(session, year, latest)
+    if prior is None:
+        return latest
+
+    prior_event = repository.find_event(session, year, prior)
+    if prior_event is None:
+        return latest
+
+    expected = _race_categories_for_event(session, prior_event.id)
+    if expected and not expected.issubset(have):
+        return latest
     return latest + 1
 
 
