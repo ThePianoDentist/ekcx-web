@@ -3,8 +3,6 @@ from __future__ import annotations
 import argparse
 import sys
 
-from sqlalchemy.exc import IntegrityError
-
 from app.db.session import get_session_factory
 from app.users.data import repository
 from app.users.domain.auth import hash_password, normalize_email
@@ -27,16 +25,15 @@ def main(argv: list[str] | None = None) -> int:
     factory = get_session_factory()
     session = factory()
     try:
-        repository.create_user(session, email, password_hash)
+        _user, created = repository.create_or_replace_user(session, email, password_hash)
         session.commit()
-    except IntegrityError:
-        session.rollback()
-        print(f"User already exists: {email}", file=sys.stderr)
-        return 1
     finally:
         session.close()
 
-    print(f"Created admin: {email}")
+    if created:
+        print(f"Created admin: {email}")
+    else:
+        print(f"Replaced admin password: {email}")
     print(f"Password (send securely; shown once): {password}")
     return 0
 
