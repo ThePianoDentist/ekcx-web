@@ -198,6 +198,23 @@ class TestFindSimilarRiders:
         # Exact matches are filtered out in find_similar_riders
         assert len(similar) == 0  # Because they match exactly (case insensitive)
 
+    def test_same_surname_short_forename_prefix(self):
+        """Anna vs Ana on the same surname (below global 4-char typo threshold)."""
+        riders = [
+            ("MASON", "Anna"),
+            ("MASON", "Ana"),
+        ]
+        similar = find_similar_riders(riders)
+        assert len(similar) == 1
+
+    def test_same_surname_different_short_forenames_no_match(self):
+        """Do not merge arbitrary 3-letter forenames on the same surname."""
+        riders = [
+            ("SMITH", "Tom"),
+            ("SMITH", "Tim"),
+        ]
+        assert find_similar_riders(riders) == []
+
 
 class TestDetermineCategoryFromFilename:
     """Tests for the determine_category_from_filename function."""
@@ -221,12 +238,24 @@ class TestDetermineCategoryFromFilename:
         assert determine_category_from_filename("Under 12-r1-.xlsx") == "u12"
         assert determine_category_from_filename("U12-r1-.xlsx") == "u12"
         assert determine_category_from_filename("EKCX 2025 Under 12-r1-.xlsx") == "u12"
+        assert (
+            determine_category_from_filename(
+                "2026-12-13-EKCX 2026 Lydden R4 Under12-r1-.xlsx"
+            )
+            == "u12"
+        )
     
     def test_under_16(self):
         """Test detection of under 16 category."""
         assert determine_category_from_filename("Under 16-r2-.xlsx") == "youth"
         assert determine_category_from_filename("U16-r2-.xlsx") == "youth"
         assert determine_category_from_filename("EKCX 2025 Under 16-r2-.xlsx") == "youth"
+        assert (
+            determine_category_from_filename(
+                "2026-12-13-EKCX 2026 Lydden R4 Youth-r3-.xlsx"
+            )
+            == "youth"
+        )
     
     def test_v40(self):
         """Test detection of V40 category."""
@@ -411,6 +440,28 @@ class TestChooseTeamTarget:
 class TestNormalizeRiderAndTeamNames:
     """Tests for the normalize_rider_and_team_names function."""
     
+    def test_team_case_insensitive_exact_match(self):
+        """Case-only team spellings collapse to one canonical form."""
+        all_results = {
+            "mens": {
+                "1": [
+                    {"last_name": "A", "first_name": "Ann", "team": "VCL", "position": 1, "points": 100}
+                ],
+                "2": [
+                    {"last_name": "B", "first_name": "Bob", "team": "vcl", "position": 2, "points": 94}
+                ],
+                "3": [
+                    {"last_name": "C", "first_name": "C", "team": "Vcl", "position": 3, "points": 90}
+                ],
+            }
+        }
+        _, team_norms = normalize_rider_and_team_names(
+            all_results, merge_similar=False, use_script_predefined=False
+        )
+        assert all_results["mens"]["1"][0]["team"] == all_results["mens"]["2"][0]["team"]
+        assert all_results["mens"]["2"][0]["team"] == all_results["mens"]["3"][0]["team"]
+        assert len({k.upper(): v for k, v in team_norms.items()}) <= 2
+
     def test_exact_match_case_insensitive(self):
         """Test that case-insensitive exact matches are normalized."""
         all_results = {

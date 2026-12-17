@@ -1,0 +1,28 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <title>Admin</title>
+  {% include "head.html" %}
+</head>
+<body>
+  <div id="main">
+    <div id="site_content">
+      <div id="content" style="background-color:white; color:black; padding: 20px">
+        <h1>Admin</h1>
+        {% if email %}
+        <p>Signed in as <strong>{{ email }}</strong></p>
+        {% endif %}
+        <ul style="line-height: 1.8;">
+          <li><a href="/admin/results/?year={{ year }}">Result exports</a> — list, download, review</li>
+          <li><a href="/admin/name-rules/?year={{ year }}">Name normalisation</a> — <a href="/admin/name-rules/riders?year={{ year }}">riders</a>, <a href="/admin/name-rules/teams?year={{ year }}">teams</a></li>
+          <li><a href="/admin/results/upload?year={{ year }}">Upload results</a> — CrossMgr .csv / .xlsx</li>
+          <li><a href="/">Main site</a></li>
+        </ul>
+        <form method="post" action="/admin/logout" style="margin-top: 1.5em;">
+          <button type="submit">Log out</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

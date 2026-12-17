@@ -15,6 +15,10 @@ For anything more than a minor change or small fix, write an AI-generated PRD be
 
 Skip a PRD for typos, tiny copy tweaks, and similarly small fixes. Bugs use the Bug issue template; no PRD.
 
+## Plans (ADRs)
+
+Record substantive design decisions in [`docs/plans/`](plans/) as `0001-short-slug.md` (increment the number). See [`docs/plans/README.md`](plans/README.md).
+
 ## Shipping
 
 1. Test locally (`make run`, exercise the change).
@@ -27,6 +31,7 @@ Skip a PRD for typos, tiny copy tweaks, and similarly small fixes. Bugs use the 
     - People can review post-merge and suggest followups
     - Reviews much more important when project is live and runing with users, and not greenfield any more
     - We'll do a tidying sweep before making big refactor live
+6. Merges to `staging` / `main` auto-deploy dev and prod ([deploy.md](deploy.md)).
 
 ## AI agents
 

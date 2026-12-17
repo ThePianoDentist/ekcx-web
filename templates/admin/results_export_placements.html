@@ -1,0 +1,126 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <title>Admin — Placements</title>
+  {% include "head.html" %}
+</head>
+<body>
+  <div id="main">
+    <div id="site_content">
+      <div id="content" style="background-color:white; color:black; padding: 20px">
+        <h1>Edit export — placements</h1>
+        <p>
+          <a href="/admin/results/?year={{ year }}">← Back to exports</a>
+          ·
+          <a href="/admin/name-rules/?year={{ year }}">Name rules</a>
+        </p>
+        <p>
+          <strong>{{ filename }}</strong>
+          {% if round_number %} (round {{ round_number }}){% endif %}
+          — ingest: {{ ingest_status }}
+        </p>
+        {% set export_tab = "placements" %}
+        {% include "admin/_export_edit_nav.html" %}
+        {% if msg == "saved" %}
+        <p style="color: #15803d;">Saved — CSV updated{% if needs_confirm %} and season standings refreshed{% endif %}.</p>
+        {% endif %}
+        {% if error %}
+        <p style="color: #b91c1c;">{{ error }}</p>
+        {% endif %}
+        <form method="post" action="/admin/results/exports/{{ export_id }}/placements" style="margin: 1em 0; padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; max-width: 44em;">
+          <input type="hidden" name="year" value="{{ year }}" />
+          <input type="hidden" name="action" value="insert" />
+          <p style="margin: 0 0 8px; font-weight: 600;">Insert finisher at position</p>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: end;">
+            <label>Pos
+              <input type="number" name="position" min="1" required style="width: 4em;" />
+            </label>
+            <label>Last name
+              <input type="text" name="last_name" style="width: 8em;" />
+            </label>
+            <label>First name
+              <input type="text" name="first_name" style="width: 8em;" />
+            </label>
+            <label>Team
+              <input type="text" name="team" style="width: 10em;" />
+            </label>
+            <button type="submit">Insert</button>
+          </div>
+          <p style="margin: 8px 0 0; font-size: 0.85em; color: #555;">Everyone at this position and below moves down one.</p>
+          {% if needs_confirm %}
+          <p style="margin: 10px 0 0;">
+            <label>
+              <input type="checkbox" name="confirm_overwrite" value="yes" required />
+              Confirm overwriting standings for this season
+            </label>
+          </p>
+          {% endif %}
+        </form>
+        <table style="width:100%; border-collapse: collapse; font-size: 0.95em;">
+          <thead>
+            <tr style="border-bottom: 2px solid #ddd; text-align: left;">
+              <th style="padding: 6px;">Pos</th>
+              <th style="padding: 6px;">Last name</th>
+              <th style="padding: 6px;">First name</th>
+              <th style="padding: 6px;">Team</th>
+              <th style="padding: 6px;"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+            <tr style="border-bottom: 1px solid #eee;{% if row.outcome != 'finished' %} opacity: 0.7;{% endif %}">
+              <td style="padding: 6px;">{{ row.position_label }}</td>
+              <td style="padding: 6px;">{{ row.last_name }}</td>
+              <td style="padding: 6px;">{{ row.first_name }}</td>
+              <td style="padding: 6px;">{{ row.team }}</td>
+              <td style="padding: 6px;">
+                {% if row.outcome == 'finished' %}
+                <form method="post" action="/admin/results/exports/{{ export_id }}/placements" style="margin: 0;">
+                  <input type="hidden" name="year" value="{{ year }}" />
+                  <input type="hidden" name="action" value="remove" />
+                  <input type="hidden" name="row_index" value="{{ row.index }}" />
+                  <button type="submit">Remove</button>
+                </form>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" style="padding: 12px;">No rows in this export.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% if needs_confirm %}
+        <p style="margin-top: 1em;">
+          <label>
+            <input type="checkbox" id="confirm-overwrite-removes" />
+            Confirm overwriting standings for remove actions
+          </label>
+        </p>
+        <script>
+          (function () {
+            var master = document.getElementById('confirm-overwrite-removes');
+            if (!master) return;
+            document.querySelectorAll('form').forEach(function (form) {
+              var removeFlag = form.querySelector('input[name="action"][value="remove"]');
+              if (!removeFlag) return;
+              form.addEventListener('submit', function (ev) {
+                if (!master.checked) {
+                  ev.preventDefault();
+                  alert('Check the box to confirm overwriting standings for this season.');
+                  return;
+                }
+                var h = document.createElement('input');
+                h.type = 'hidden';
+                h.name = 'confirm_overwrite';
+                h.value = 'yes';
+                form.appendChild(h);
+              });
+            });
+          })();
+        </script>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</body>
+</html>

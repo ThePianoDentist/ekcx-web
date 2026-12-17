@@ -19,7 +19,9 @@ app/
   results/{data,domain,interfaces/{web,admin,scripts}}
   standings/{data,domain,interfaces/{web,admin,scripts}}
   events/{data,domain,interfaces/{web,admin,scripts}}
-  riders/{data,domain,interfaces/{web,admin}}   # when needed
+  participants/{data,domain,interfaces/{web,admin}}
+  users/{data,domain,interfaces/admin}
+  mail/{data,domain,interfaces/scripts}
 ```
 
 Raw exports stay at repo-root paths (e.g. `results/2025/1/*.csv`). Not inside `app/`.
@@ -33,11 +35,11 @@ Admin is near-term: upload results, edit events, declare rider merges. Colocatin
 - `results` — clean CrossMgr files, build tables; admin upload; script ingest
 - `standings` — points rules; public standings page; regen script
 - `events` — round metadata; admin CRUD; public event pages
-- `riders` — “A and B are the same person”; admin suggestions/confirmations
+- `participants` — clubs, name normalisations; admin rule list/deactivate, ingest review confirmations
 
 ## Current vs target
 
-Today: `app/domain/results.py` + JSON under domain; routes in slice `interfaces/web` modules; `main.py` wires routers only; scripts at repo root. Target: move domain/data into `app/results/...` (and sibling slices) as we touch each area.
+Today: public pages still read CSV/JSON/HTML. SQLite models live under each slice’s `data/`; Alembic manages schema. `make db-backfill` seeds events and `result_exports` from disk (2026 rounds 1–3; skips `qa-*`), then parses ingested exports into standings (same path as confirm). Admin upload saves `result_exports` as `pending_review`, runs rider/club name checks (stored cross-season rules + new similarity suggestions), then ingests only after review confirm; confirm rebuilds `results`/standings from **ingested** exports only. Each export keeps versioned CSV text (v1 is the original upload); confirm appends a version when name normalisation changes the file. The admin list links original and latest. `rider_name_rules` / `club_name_rules` persist across seasons (soft-deactivate via `/admin/name-rules/`); race links show only where the raw name still appears in CSV; season rebuild happens on export name save, not rule toggle. Standings for 2026: `?source=db`; default static HTML. Target: move domain/data into slice packages as we touch each area.
 
 ## SQLite
 

@@ -14,6 +14,9 @@ from collections import defaultdict
 from typing import Dict, List, Tuple, Optional, Any
 import difflib
 
+from app.results.domain.category_from_filename import determine_category_from_filename
+from app.results.domain.race_dataframe import prepare_race_dataframe
+
 # Points system for Seniors/U23 and Veteran Open 40/50
 POINTS = {
     1: 100,
@@ -103,6 +106,8 @@ def find_similar_teams(teams: set, threshold: float = 0.8) -> List[Tuple[str, st
     for i, team1 in enumerate(teams_list):
         for team2 in teams_list[i+1:]:
             if team1 and team2:
+                if team1.upper() == team2.upper():
+                    continue
                 # Calculate similarity
                 similarity = difflib.SequenceMatcher(None, team1.upper(), team2.upper()).ratio()
                 if similarity >= threshold:
@@ -148,74 +153,21 @@ def read_race_result(file_path: Path) -> pd.DataFrame:
                 print(f"Warning: Missing columns in {file_path}: {missing_cols}")
                 return pd.DataFrame()
         
-        # Filter out rows with invalid positions (DNF, DNS, etc.)
-        df = df[df['Pos'].apply(lambda x: pd.notna(x) and str(x).isdigit())]
-        if df.empty:
-            return pd.DataFrame()
-
-        # A placed row with no name (a blank chip in the export) is not a rider.
-        def _has_name(value) -> bool:
-            if pd.isna(value):
-                return False
-            text = str(value).strip()
-            return bool(text) and text.lower() != 'nan'
-
-        # Blank chips can hold a position in the sheet but must not score.
-        scored = df['Last Name'].apply(_has_name) | df['First Name'].apply(_has_name)
-        if not scored.any():
-            return pd.DataFrame()
-        df = df.loc[scored].copy()
-        df['Pos'] = pd.to_numeric(df['Pos'], errors='coerce')
-        df = df[df['Pos'].notna()]
-        if df.empty:
-            return pd.DataFrame()
-        df['Pos'] = df['Pos'].astype(int)
-        
-        # Clean up the data
-        df['Last Name'] = df['Last Name'].fillna('').astype(str)
-        df['First Name'] = df['First Name'].fillna('').astype(str)
-        df['Team'] = df['Team'].fillna('').astype(str)
-        df['Category'] = df['Category'].fillna('').astype(str)
-        df['Gender'] = df['Gender'].fillna('').astype(str)
-        
-        return df
+        return prepare_race_dataframe(df)
     except Exception as e:
         print(f"Error reading {file_path}: {e}")
         return pd.DataFrame()
 
 
-def determine_category_from_filename(filename: str) -> str:
-    """Determine the category from the filename. Note: Round number is determined by directory, not filename."""
-    filename_lower = filename.lower()
-
-    # Try CX is a participation race and does not score league points.
-    if 'try cx' in filename_lower or 'trycx' in filename_lower:
-        return 'skip'
-
-    # Map filenames to categories (ignoring race numbers in the filename — round is the directory).
-    # "Women" does not contain "womens", so match the shorter form.
-    if 'elite female' in filename_lower or 'women' in filename_lower:
-        return 'womens'
-    elif 'under 12' in filename_lower or 'u12' in filename_lower:
-        return 'u12'
-    elif 'under 16' in filename_lower or 'u16' in filename_lower:
-        return 'youth'
-    elif 'masters 50' in filename_lower or 'masters50' in filename_lower or 'v50' in filename_lower or 'm50' in filename_lower:
-        return 'v50'
-    # Junior/senior/M40 share one race from 2026. Match M40 before "senior"
-    # so that combined export stays on the joined open table.
-    elif 'masters 40' in filename_lower or 'masters40' in filename_lower or 'v40' in filename_lower or 'm40' in filename_lower:
-        return 'v40'
-    elif 'elite open' in filename_lower or 'senior open' in filename_lower or 'senior' in filename_lower:
-        return 'mens'
-    else:
-        return 'unknown'
-
-
-def collect_results(results_dir: Path) -> Dict[str, Dict[str, List[Dict]]]:
+def collect_results(
+    results_dir: Path,
+    include_rounds: Optional[set] = None,
+) -> Dict[str, Dict[str, List[Dict]]]:
     """
     Collect all race results.
     Returns: {category: {round: [result_dict, ...]}}
+
+    include_rounds limits which round directories are read. None reads every round.
     """
     all_results = defaultdict(lambda: defaultdict(list))
     
@@ -227,6 +179,8 @@ def collect_results(results_dir: Path) -> Dict[str, Dict[str, List[Dict]]]:
     
     # Sort by round number
     for round_num_int, round_dir in sorted(round_dirs):
+        if include_rounds is not None and round_num_int not in include_rounds:
+            continue
         round_num = str(round_num_int)
         
         # Process each Excel file in the round directory
@@ -245,10 +199,17 @@ def collect_results(results_dir: Path) -> Dict[str, Dict[str, List[Dict]]]:
             # Convert to list of dictionaries
             for _, row in df.iterrows():
                 gender_val = str(row.get('Gender', '')).strip() if 'Gender' in row else ''
+                if pd.isna(row['Pos']):
+                    position = None
+                    points = 0
+                else:
+                    position = int(row['Pos'])
+                    points = calculate_points(position)
                 result = {
                     'round': round_num,
-                    'position': int(row['Pos']),
-                    'points': calculate_points(int(row['Pos'])),
+                    'position': position,
+                    'points': points,
+                    'dnf': position is None,
                     'last_name': normalize_name(row['Last Name']),
                     'first_name': normalize_first_name(row['First Name']),
                     'team': str(row['Team']).strip(),
@@ -368,6 +329,34 @@ def are_names_similar(name1: str, name2: str, max_distance: int = 1, allow_typos
     return False
 
 
+def are_same_surname_forenames_similar(first1: str, first2: str) -> bool:
+    """Forename similarity when surnames already match.
+
+    Global ``are_names_similar`` skips typo matching below 4 characters to avoid false
+    positives (e.g. Tom vs Tim with no surname). Same-surname pairs can safely allow
+    shorter names and prefix variants (Anna vs Ana).
+    """
+    if are_names_similar(first1, first2, allow_typos=True):
+        return True
+    a = first1.upper().strip()
+    b = first2.upper().strip()
+    if not a or not b or a == b:
+        return False
+    if min(len(a), len(b)) < 3:
+        return False
+    shorter, longer = (a, b) if len(a) <= len(b) else (b, a)
+    if longer.startswith(shorter) and len(longer) - len(shorter) <= 1:
+        return True
+    # Anna vs Ana: edit distance 1 but not a prefix; skip same-length 3-char pairs (Tom/Tim).
+    distance = levenshtein_distance(a, b)
+    if distance == 1:
+        if len(a) != len(b):
+            return True
+        if len(a) >= 4:
+            return True
+    return False
+
+
 def find_similar_riders(riders: List[Tuple[str, str]]) -> List[Tuple[Tuple[str, str], Tuple[str, str]]]:
     """Find similar rider names that might need normalization."""
     similar = []
@@ -388,7 +377,7 @@ def find_similar_riders(riders: List[Tuple[str, str]]) -> List[Tuple[Tuple[str, 
             
             # If one matches exactly and the other is similar, they're likely the same person
             # This is the most reliable case - one name is exact, other has a variation/typo
-            if last_match and are_names_similar(first1, first2, allow_typos=True):
+            if last_match and are_same_surname_forenames_similar(first1, first2):
                 similar.append(((last1, first1), (last2, first2)))
             elif first_match and are_names_similar(last1, last2, allow_typos=True):
                 similar.append(((last1, first1), (last2, first2)))
@@ -479,27 +468,33 @@ def choose_team_target(team1: str, team2: str, counts: Dict[str, int]) -> str:
     return team1 if team1 > team2 else team2
 
 
-def normalize_rider_and_team_names(all_results: Dict[str, Dict[str, List[Dict]]]) -> Tuple[Dict, Dict]:
-    """Normalize rider names and team names, printing where normalization occurred."""
-    rider_normalizations = {}
-    team_normalizations = {}
+def normalize_rider_and_team_names(
+    all_results: Dict[str, Dict[str, List[Dict]]],
+    *,
+    merge_similar: bool = True,
+    apply_to_results: bool = True,
+    stored_rider_rules: Optional[Dict] = None,
+    stored_team_rules: Optional[Dict] = None,
+    use_script_predefined: bool = True,
+    log: bool = True,
+) -> Tuple[Dict, Dict]:
+    """Normalize rider names and team names; optional similarity merge and in-place apply."""
+
+    def _log(msg: str) -> None:
+        if log:
+            print(msg)
+
+    rider_normalizations = dict(stored_rider_rules or {})
+    team_normalizations = dict(stored_team_rules or {})
     
     # Predefined team name normalizations (abbreviations, known variations)
     predefined_team_normalizations = {
         'LEC': 'Limited Edition Cycling',
-        'lec': 'Limited Edition Cycling',
-        'Lec': 'Limited Edition Cycling',
         'VCL': 'VC Londres',
-        'Vcl': 'VC Londres',
-        'vcl': 'VC Londres',
         # Abbreviations used in the Duke of York export; full names are in other rounds.
         'SDW': 'Southborough & District Whls',
-        'Sdw': 'Southborough & District Whls',
-        'sdw': 'Southborough & District Whls',
         'Morden CC': 'Morden Cycle Racing Club',
         'SFA': 'San Fairy Ann CC',
-        'Sfa': 'San Fairy Ann CC',
-        'sfa': 'San Fairy Ann CC',
         'Bigfoot Youth Cycle Club Ltd': 'Bigfoot CC',
         'Kingston': 'Kingston Wheelers CC',
         # Round 3 women export shortened the club to the town name.
@@ -522,6 +517,15 @@ def normalize_rider_and_team_names(all_results: Dict[str, Dict[str, List[Dict]]]
                     team_name = result['team']
                     all_teams.add(team_name)
                     team_counts[team_name] += 1
+
+    if stored_team_rules:
+        for team_name in all_teams:
+            if team_name in team_normalizations:
+                continue
+            for raw, canon in stored_team_rules.items():
+                if team_name.upper() == raw.upper():
+                    team_normalizations[team_name] = canon
+                    break
     
     # Pass 1: Exact matches after uppercasing (case-insensitive duplicates)
     rider_map = {}
@@ -537,10 +541,26 @@ def normalize_rider_and_team_names(all_results: Dict[str, Dict[str, List[Dict]]]
             rider_map[key] = target  # Update map to use target
             if original != target:
                 rider_normalizations[original] = target
-                print(f"Rider normalized (exact match): {original} -> {target}")
+                _log(f"Rider normalized (exact match): {original} -> {target}")
             if existing != target:
                 rider_normalizations[existing] = target
-                print(f"Rider normalized (exact match): {existing} -> {target}")
+                _log(f"Rider normalized (exact match): {existing} -> {target}")
+
+    team_case_map: Dict[str, str] = {}
+    for team_name in sorted(all_teams):
+        key = team_name.upper()
+        if key not in team_case_map:
+            team_case_map[key] = team_name
+        else:
+            existing = team_case_map[key]
+            target = choose_team_target(team_name, existing, team_counts)
+            team_case_map[key] = target
+            if team_name != target:
+                team_normalizations[team_name] = target
+                _log(f"Team normalized (exact match): '{team_name}' -> '{target}'")
+            if existing != target:
+                team_normalizations[existing] = target
+                _log(f"Team normalized (exact match): '{existing}' -> '{target}'")
     
     # Pass 1.5: Add predefined rider normalizations (before similarity matching)
     # Handle predefined normalizations with case-insensitive matching
@@ -561,38 +581,39 @@ def normalize_rider_and_team_names(all_results: Dict[str, Dict[str, List[Dict]]]
         ('DE WILDE-GRAY', 'ADAM'): ('DE WILDE-GREY', 'Adam'),
     }
 
-    for rider in all_riders:
-        rider_last_upper = rider[0].upper()
-        rider_first_title = rider[1].title()
-        rider_key = (rider_last_upper, rider[1].upper())
-        if rider_key in predefined_rider_normalizations:
-            target = predefined_rider_normalizations[rider_key]
-            if rider != target:
-                rider_normalizations[rider] = target
-                print(f"Rider normalized (predefined): {rider} -> {target}")
+    if use_script_predefined:
+        for rider in all_riders:
+            rider_last_upper = rider[0].upper()
+            rider_first_title = rider[1].title()
+            rider_key = (rider_last_upper, rider[1].upper())
+            if rider_key in predefined_rider_normalizations:
+                target = predefined_rider_normalizations[rider_key]
+                if rider != target:
+                    rider_normalizations[rider] = target
+                    _log(f"Rider normalized (predefined): {rider} -> {target}")
 
-        # Hannah Merrington/Nicholson normalization
-        # Normalize both Nicholson and any variant of Merrington (with 1 or 2 R's) to MERRINGTON
-        if rider_first_title == 'Hannah' and (rider_last_upper == 'NICHOLSON' or 
-                                               rider_last_upper == 'MERINGTON' or 
-                                               rider_last_upper == 'MERRINGTON'):
-            if rider != normalized_target:
-                rider_normalizations[rider] = normalized_target
-                print(f"Rider normalized (predefined): {rider} -> {normalized_target}")
-        
-        # Danielle Petersmann normalization
-        # Handle both "Daniel PETERSMAN" (misspelled first and last) and "Daniel PETERSMANN" (misspelled first only)
-        # Also handle "Danielle PETERSMAN" (misspelled last only)
-        if ((rider_last_upper == 'PETERSMAN' or rider_last_upper == 'PETERSMANN') and 
-            (rider_first_title == 'Daniel' or rider_first_title == 'Danielle')):
-            if rider != danielle_target:
-                rider_normalizations[rider] = danielle_target
-                print(f"Rider normalized (predefined): {rider} -> {danielle_target}")
-    
+            # Hannah Merrington/Nicholson normalization
+            if rider_first_title == 'Hannah' and (
+                rider_last_upper == 'NICHOLSON'
+                or rider_last_upper == 'MERINGTON'
+                or rider_last_upper == 'MERRINGTON'
+            ):
+                if rider != normalized_target:
+                    rider_normalizations[rider] = normalized_target
+                    _log(f"Rider normalized (predefined): {rider} -> {normalized_target}")
+
+            if (
+                (rider_last_upper == 'PETERSMAN' or rider_last_upper == 'PETERSMANN')
+                and (rider_first_title == 'Daniel' or rider_first_title == 'Danielle')
+            ):
+                if rider != danielle_target:
+                    rider_normalizations[rider] = danielle_target
+                    _log(f"Rider normalized (predefined): {rider} -> {danielle_target}")
+
     # Pass 2: Global similarity matching for riders
     riders_list = sorted(list(all_riders))
-    similar_riders = find_similar_riders(riders_list)
-    
+    similar_riders = find_similar_riders(riders_list) if merge_similar else []
+
     for (last1, first1), (last2, first2) in similar_riders:
         rider1 = (last1, first1)
         rider2 = (last2, first2)
@@ -607,13 +628,13 @@ def normalize_rider_and_team_names(all_results: Dict[str, Dict[str, List[Dict]]]
         # Normalize both to target
         if rider1 != target:
             rider_normalizations[rider1] = target
-            print(f"Rider normalized (similar): {rider1} -> {target}")
+            _log(f"Rider normalized (similar): {rider1} -> {target}")
         if rider2 != target:
             rider_normalizations[rider2] = target
-            print(f"Rider normalized (similar): {rider2} -> {target}")
+            _log(f"Rider normalized (similar): {rider2} -> {target}")
     
     # Pass 3: Global similarity matching for teams
-    similar_teams = find_similar_teams(all_teams)
+    similar_teams = find_similar_teams(all_teams) if merge_similar else []
     for team1, team2 in similar_teams:
         # Skip if already normalized
         if team1 in team_normalizations or team2 in team_normalizations:
@@ -625,17 +646,23 @@ def normalize_rider_and_team_names(all_results: Dict[str, Dict[str, List[Dict]]]
         # Normalize both to target
         if team1 != target:
             team_normalizations[team1] = target
-            print(f"Team normalized: '{team1}' -> '{target}'")
+            _log(f"Team normalized: '{team1}' -> '{target}'")
         if team2 != target:
             team_normalizations[team2] = target
-            print(f"Team normalized: '{team2}' -> '{target}'")
+            _log(f"Team normalized: '{team2}' -> '{target}'")
     
-    # Pass 4: Add predefined team normalizations
-    for original, normalized in predefined_team_normalizations.items():
-        if original not in team_normalizations:
-            team_normalizations[original] = normalized
-            print(f"Team normalized (predefined): '{original}' -> '{normalized}'")
-    
+    # Pass 4: Add predefined team normalizations (case-insensitive on ingest spellings)
+    if use_script_predefined:
+        for team_name in all_teams:
+            team_upper = team_name.upper()
+            for original, normalized in predefined_team_normalizations.items():
+                if team_upper == original.upper() and team_name not in team_normalizations:
+                    team_normalizations[team_name] = normalized
+                    _log(f"Team normalized (predefined): '{team_name}' -> '{normalized}'")
+
+    if not apply_to_results:
+        return rider_normalizations, team_normalizations
+
     # Apply normalizations to results
     for category_results in all_results.values():
         for round_results in category_results.values():

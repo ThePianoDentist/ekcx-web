@@ -1,0 +1,108 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <title>Admin — Result exports</title>
+  {% include "head.html" %}
+</head>
+<body>
+  <div id="main">
+    <div id="site_content">
+      <div id="content" style="background-color:white; color:black; padding: 20px">
+        <h1>Result exports (admin)</h1>
+        <p>
+          <a href="/">Main site</a>
+          ·
+          <a href="/standings/{{ year }}/v50">Standings</a>
+          ·
+          <a href="/admin/">Admin home</a>
+          ·
+          <a href="/admin/results/upload?year={{ year }}">Upload file</a>
+          ·
+          <a href="/admin/name-rules/?year={{ year }}">Name rules</a>
+          ·
+          <form method="post" action="/admin/logout" style="display: inline; margin: 0;">
+            <button type="submit" style="background: none; border: none; color: #0369a1; cursor: pointer; padding: 0; font: inherit; text-decoration: underline;">Log out</button>
+          </form>
+        </p>
+        {% if db_error %}
+        <p style="color: #b91c1c;">{{ db_error }}</p>
+        {% endif %}
+        {% if msg == "ingested" %}
+        <p style="color: #15803d;">Confirmed — standings refreshed from ingested exports.</p>
+        {% endif %}
+        <form method="get" action="/admin/results/" style="margin-bottom: 1em;">
+          <input type="hidden" name="sort" value="{{ sort }}" />
+          <input type="hidden" name="dir" value="{{ direction }}" />
+          {% if msg %}<input type="hidden" name="msg" value="{{ msg }}" />{% endif %}
+          <label>Season year:
+            <input type="number" name="year" value="{{ year }}" min="2020" max="2030" />
+          </label>
+          <button type="submit">Show</button>
+        </form>
+        <table style="width:100%; border-collapse: collapse; font-size: 0.95em;">
+          <thead>
+            <tr style="border-bottom: 2px solid #ddd; text-align: left;">
+              <th style="padding: 6px;">
+                <a href="/admin/results/?year={{ year }}&sort=round&dir={% if sort == 'round' and direction == 'asc' %}desc{% else %}asc{% endif %}{% if msg %}&msg={{ msg }}{% endif %}">Round{% if sort == 'round' %}{% if direction == 'desc' %} ↓{% else %} ↑{% endif %}{% endif %}</a>
+              </th>
+              <th style="padding: 6px;">
+                <a href="/admin/results/?year={{ year }}&sort=filename&dir={% if sort == 'filename' and direction == 'asc' %}desc{% else %}asc{% endif %}{% if msg %}&msg={{ msg }}{% endif %}">Filename{% if sort == 'filename' %}{% if direction == 'desc' %} ↓{% else %} ↑{% endif %}{% endif %}</a>
+              </th>
+              <th style="padding: 6px;">
+                <a href="/admin/results/?year={{ year }}&sort=uploaded&dir={% if sort == 'uploaded' and direction == 'desc' %}asc{% else %}desc{% endif %}{% if msg %}&msg={{ msg }}{% endif %}">Uploaded{% if sort == 'uploaded' %}{% if direction == 'desc' %} ↓{% else %} ↑{% endif %}{% endif %}</a>
+              </th>
+              <th style="padding: 6px;">
+                <a href="/admin/results/?year={{ year }}&sort=ingest&dir={% if sort == 'ingest' and direction == 'asc' %}desc{% else %}asc{% endif %}{% if msg %}&msg={{ msg }}{% endif %}">Ingest{% if sort == 'ingest' %}{% if direction == 'desc' %} ↓{% else %} ↑{% endif %}{% endif %}</a>
+              </th>
+              <th style="padding: 6px;">Original</th>
+              <th style="padding: 6px;">Latest</th>
+              <th style="padding: 6px;"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+            <tr style="border-bottom: 1px solid #eee;">
+              <td style="padding: 6px;">{{ row.round_number }}</td>
+              <td style="padding: 6px;">
+                {% if row.standings_category %}
+                <a href="/standings/{{ year }}/{{ row.standings_category }}">{{ row.filename }}</a>
+                {% else %}
+                {{ row.filename }}
+                {% endif %}
+              </td>
+              <td style="padding: 6px;">
+                {% if row.uploaded_at %}{{ row.uploaded_at.strftime("%Y-%m-%d %H:%M") }} UTC{% else %}—{% endif %}
+              </td>
+              <td style="padding: 6px;">{{ row.ingest_status or "—" }}</td>
+              <td style="padding: 6px;">
+                {% if row.export_id and row.original_version %}
+                <a href="/admin/results/exports/{{ row.export_id }}/download?version={{ row.original_version }}">v{{ row.original_version }}</a>
+                {% else %}—{% endif %}
+              </td>
+              <td style="padding: 6px;">
+                {% if row.export_id and row.latest_version %}
+                <a href="/admin/results/exports/{{ row.export_id }}/download?version={{ row.latest_version }}">v{{ row.latest_version }}</a>
+                {% else %}—{% endif %}
+              </td>
+              <td style="padding: 6px;">
+                {% if row.export_id and row.ingest_status == "pending_review" %}
+                <a href="/admin/results/exports/{{ row.export_id }}/review?year={{ year }}">Review</a>
+                {% elif row.export_id %}
+                <a href="/admin/results/exports/{{ row.export_id }}/placements?year={{ year }}">Placements</a>
+                ·
+                <a href="/admin/results/exports/{{ row.export_id }}/names?year={{ year }}">Names</a>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="7" style="padding: 12px;">No files for {{ year }}.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
