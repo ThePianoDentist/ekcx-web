@@ -45,7 +45,10 @@ def _touches_export(suggestion: NameSuggestion, export_names: ExportNameRows) ->
             if len(parts) == 2 and _rider_spelling_in_export(parts[0], parts[1], export_names):
                 return True
         return False
-    return suggestion.source in export_names.teams or suggestion.target in export_names.teams
+    teams_upper = {t.upper() for t in export_names.teams}
+    return (
+        suggestion.source.upper() in teams_upper or suggestion.target.upper() in teams_upper
+    )
 
 
 def build_export_review(session: Session, export: ResultExport, year: int) -> ExportReviewContext:

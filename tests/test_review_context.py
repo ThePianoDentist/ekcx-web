@@ -47,3 +47,16 @@ def test_touches_export_team_either_spelling():
     )
     export_names = ExportNameRows(riders=[], teams=["VC Deal"])
     assert _touches_export(suggestion, export_names) is True
+
+
+def test_touches_export_team_case_insensitive():
+    suggestion = NameSuggestion(
+        id="new-team:VCL",
+        kind="team",
+        reason="similarity",
+        source="VCL",
+        target="VC Londres",
+        rounds=["1"],
+    )
+    export_names = ExportNameRows(riders=[], teams=["vcl"])
+    assert _touches_export(suggestion, export_names) is True

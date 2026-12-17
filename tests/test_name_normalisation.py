@@ -3,6 +3,7 @@ from __future__ import annotations
 from app.participants.domain.name_normalisation import (
     LoadedRules,
     NameSuggestion,
+    _dedupe_team_suggestions,
     _rider_context,
     apply_stored_rules_to_results,
     build_stored_maps,
@@ -137,6 +138,34 @@ def test_maps_for_accepted_skips_unchecked_stored():
     # Check:
     assert rider_map == {}
     assert accepted_map[("BRADFORD", "Ollie")] == ("BRADFORD", "Oliver")
+
+
+def test_dedupe_team_suggestions_merges_case_variants():
+    merged = _dedupe_team_suggestions(
+        [
+            NameSuggestion(
+                id="new-team:VCL",
+                kind="team",
+                reason="similarity",
+                source="VCL",
+                target="VC Londres",
+                rounds=["1"],
+            ),
+            NameSuggestion(
+                id="new-team:vcl",
+                kind="team",
+                reason="similarity",
+                source="vcl",
+                target="VC Londres",
+                rounds=["2", "3"],
+            ),
+        ],
+        team_counts={"VCL": 2, "vcl": 1},
+    )
+    teams = [s for s in merged if s.kind == "team"]
+    assert len(teams) == 1
+    assert teams[0].source == "VCL"
+    assert set(teams[0].rounds) == {"1", "2", "3"}
 
 
 def test_similarity_suggestions_do_not_auto_apply():

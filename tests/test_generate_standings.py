@@ -440,6 +440,28 @@ class TestChooseTeamTarget:
 class TestNormalizeRiderAndTeamNames:
     """Tests for the normalize_rider_and_team_names function."""
     
+    def test_team_case_insensitive_exact_match(self):
+        """Case-only team spellings collapse to one canonical form."""
+        all_results = {
+            "mens": {
+                "1": [
+                    {"last_name": "A", "first_name": "Ann", "team": "VCL", "position": 1, "points": 100}
+                ],
+                "2": [
+                    {"last_name": "B", "first_name": "Bob", "team": "vcl", "position": 2, "points": 94}
+                ],
+                "3": [
+                    {"last_name": "C", "first_name": "C", "team": "Vcl", "position": 3, "points": 90}
+                ],
+            }
+        }
+        _, team_norms = normalize_rider_and_team_names(
+            all_results, merge_similar=False, use_script_predefined=False
+        )
+        assert all_results["mens"]["1"][0]["team"] == all_results["mens"]["2"][0]["team"]
+        assert all_results["mens"]["2"][0]["team"] == all_results["mens"]["3"][0]["team"]
+        assert len({k.upper(): v for k, v in team_norms.items()}) <= 2
+
     def test_exact_match_case_insensitive(self):
         """Test that case-insensitive exact matches are normalized."""
         all_results = {

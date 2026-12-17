@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.participants.data.models import ClubNameRule, RiderNameRule
 from scripts.generate_standings_2025 import (
+    choose_team_target,
     normalize_first_name,
     normalize_name,
     normalize_rider_and_team_names,
@@ -163,12 +164,56 @@ def _rider_context(
 
 def _team_context(all_results: Dict[str, Dict[str, List[dict]]], team: str) -> List[str]:
     rounds: set[str] = set()
+    team_upper = team.upper()
     for rounds_map in all_results.values():
         for round_num, rows in rounds_map.items():
             for row in rows:
-                if row.get("team") == team:
+                value = row.get("team")
+                if value and str(value).upper() == team_upper:
                     rounds.add(round_num)
     return sorted(rounds, key=int)
+
+
+def _team_counts(all_results: Dict[str, Dict[str, List[dict]]]) -> Dict[str, int]:
+    counts: Dict[str, int] = defaultdict(int)
+    for rounds_map in all_results.values():
+        for rows in rounds_map.values():
+            for row in rows:
+                team = row.get("team")
+                if team:
+                    counts[str(team)] += 1
+    return counts
+
+
+def _dedupe_team_suggestions(
+    items: List[NameSuggestion],
+    *,
+    team_counts: Dict[str, int] | None = None,
+) -> List[NameSuggestion]:
+    """One review row per case-insensitive team merge (variant → canonical)."""
+    team_counts = team_counts or {}
+    riders_and_other = [i for i in items if i.kind != "team"]
+    by_key: Dict[Tuple[str, str], NameSuggestion] = {}
+    for item in items:
+        if item.kind != "team":
+            continue
+        key = (item.source.upper(), item.target.upper())
+        if key not in by_key:
+            by_key[key] = item
+            continue
+        existing = by_key[key]
+        source = choose_team_target(item.source, existing.source, team_counts)
+        merged_rounds = sorted(set(existing.rounds) | set(item.rounds), key=int)
+        by_key[key] = NameSuggestion(
+            id=f"new-team:{source}" if item.reason != "stored" else existing.id,
+            kind="team",
+            reason=existing.reason,
+            source=source,
+            target=existing.target,
+            rounds=merged_rounds,
+            clubs=existing.clubs,
+        )
+    return riders_and_other + list(by_key.values())
 
 
 def compute_normalisation_maps(
@@ -230,7 +275,7 @@ def stored_applications(
                 rounds=_team_context(all_results, team),
             )
         )
-    return out
+    return _dedupe_team_suggestions(out, team_counts=_team_counts(all_results))
 
 
 def new_suggestions(
@@ -251,6 +296,7 @@ def new_suggestions(
         stored_team=stored_team,
     )
     out: List[NameSuggestion] = []
+    counts = _team_counts(all_results)
 
     for rider, target in with_similar[0].items():
         if rider in without[0] and without[0][rider] == target:
@@ -278,17 +324,20 @@ def new_suggestions(
             continue
         if team == target:
             continue
+        team_reason: Literal["case", "similarity"] = (
+            "case" if team.upper() == target.upper() else "similarity"
+        )
         out.append(
             NameSuggestion(
                 id=f"new-team:{team}",
                 kind="team",
-                reason="similarity",
+                reason=team_reason,
                 source=team,
                 target=target,
                 rounds=_team_context(all_results, team),
             )
         )
-    return out
+    return _dedupe_team_suggestions(out, team_counts=counts)
 
 
 def apply_stored_rules_to_results(
