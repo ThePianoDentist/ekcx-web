@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import secrets
 import sys
 
 from sqlalchemy.exc import IntegrityError
@@ -9,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from app.db.session import get_session_factory
 from app.users.data import repository
 from app.users.domain.auth import hash_password, normalize_email
+from app.users.domain.generate_password import generate_admin_password
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -21,7 +21,7 @@ def main(argv: list[str] | None = None) -> int:
         print("Email is required.", file=sys.stderr)
         return 1
 
-    password = secrets.token_urlsafe(16)
+    password = generate_admin_password()
     password_hash = hash_password(password)
 
     factory = get_session_factory()
