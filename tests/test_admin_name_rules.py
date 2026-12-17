@@ -15,6 +15,7 @@ from app.db import session as db_session
 from app.events.data.models import Event
 from app.participants.data.models import ClubNameRule, Participant, RiderNameRule
 from app.participants.domain.name_normalisation import LoadedRules, build_stored_maps
+from app.participants.domain.rule_admin import list_rules
 from app.participants.domain.rule_apply import list_exports_for_rider_rule_apply
 from app.results.data.models import Result, ResultExport, ResultExportVersion
 from app.results.data import repository as results_repository
@@ -489,3 +490,40 @@ def test_export_edit_bumps_csv_version(rules_admin_env):
         assert result.raw_last_name == "MERINGTON"
         standing_count = session.scalar(select(func.count()).select_from(Standing))
         assert standing_count is not None and standing_count >= 1
+
+
+def test_no_identity_rider_rules_after_migrate(rules_admin_env):
+    # Setup — fresh DB after alembic head (includes drop-identity migration).
+    _, db_path = rules_admin_env
+    factory = db_session.create_session_factory(db_path)
+    with factory() as session:
+        for rule in session.scalars(select(RiderNameRule)).all():
+            assert (
+                rule.raw_last_name.upper() != rule.canonical_last_name.upper()
+                or rule.raw_first_name.upper() != rule.canonical_first_name.upper()
+            )
+
+
+def test_list_rules_hides_identity_rider_rule(rules_admin_env):
+    # Setup
+    _, db_path = rules_admin_env
+    factory = db_session.create_session_factory(db_path)
+    with factory() as session:
+        session.add(
+            RiderNameRule(
+                raw_last_name="MERRINGTON",
+                raw_first_name="Hannah",
+                canonical_last_name="MERRINGTON",
+                canonical_first_name="Hannah",
+                category="",
+                source="manual",
+            )
+        )
+        session.commit()
+        # Run
+        rows = list_rules(session, 2026, kind="rider")
+        # Check
+        assert not any(
+            row.source == "MERRINGTON, Hannah" and row.target == "MERRINGTON, Hannah"
+            for row in rows
+        )

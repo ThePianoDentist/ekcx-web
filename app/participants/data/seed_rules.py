@@ -16,7 +16,6 @@ PREDEFINED_RIDER_RULES: List[Tuple[Tuple[str, str], Tuple[str, str], str | None]
     (("DE WILDE-GRAY", "ADAM"), ("DE WILDE-GREY", "Adam"), None),
     (("NICHOLSON", "Hannah"), ("MERRINGTON", "Hannah"), None),
     (("MERINGTON", "Hannah"), ("MERRINGTON", "Hannah"), None),
-    (("MERRINGTON", "Hannah"), ("MERRINGTON", "Hannah"), None),
     (("PETERSMAN", "Daniel"), ("PETERSMANN", "Danielle"), None),
     (("PETERSMANN", "Daniel"), ("PETERSMANN", "Danielle"), None),
     (("PETERSMAN", "Danielle"), ("PETERSMANN", "Danielle"), None),
