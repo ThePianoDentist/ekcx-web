@@ -26,9 +26,10 @@ When editing AGENTS.md: stay very concise. No fluff, examples, or restating othe
 
 ## Deploy
 
-- Merges to `staging` / `main` **auto-deploy** the VPS (GitHub Actions: pull, migrate, restart). Details: [docs/deploy.md](docs/deploy.md).
-- Do **not** tell the user to SSH and `git pull` on staging/prod to pick up merged work; wait for the workflow or check Actions / the site.
-- Manual VPS steps are only for one-off ops (backfill, DB sync, first-time setup)—not routine “deploy this PR”.
+- Merges to `staging` / `main` **auto-deploy** the VPS: GitHub Actions → `git pull` → [`scripts/vps-deploy.sh`](scripts/vps-deploy.sh) (`uv sync`, **`alembic upgrade head`**, `systemctl restart`). Details: [docs/deploy.md](docs/deploy.md).
+- After you merge (or push) to `staging` / `main`: **watch or check** the **Deploy** workflow (`gh run list --workflow=deploy.yml`, `gh run watch`) and confirm it succeeded before telling the user anything is live or that manual deploy steps are needed.
+- Do **not** tell the user to SSH, `git pull`, or `make db-upgrade` on staging/prod to pick up routine merged work—including Alembic migrations (those run in `vps-deploy.sh`).
+- Manual VPS / `make db-upgrade` is only when deploy failed, you shipped outside Actions, or for one-off ops (backfill, DB sync, first-time setup)—say which case applies.
 
 ## Layout
 
