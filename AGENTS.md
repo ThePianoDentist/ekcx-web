@@ -1,5 +1,7 @@
 # AGENTS.md
 
+**Agents:** read this file at session start and before push, merge, or deploy guidance ([`.cursor/rules/agents-md.mdc`](.cursor/rules/agents-md.mdc) `alwaysApply`).
+
 When editing AGENTS.md: stay very concise. No fluff, examples, or restating other docs.
 
 ## Style

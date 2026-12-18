@@ -35,4 +35,6 @@ Record substantive design decisions in [`docs/plans/`](plans/) as `0001-short-sl
 
 ## AI agents
 
-If you notice AI make the same mistake multiple times, prod it to add a concise rule to [`AGENTS.md`](../AGENTS.md).
+Cursor loads [`AGENTS.md`](../AGENTS.md) via [`.cursor/rules/agents-md.mdc`](../.cursor/rules/agents-md.mdc) (`alwaysApply`). If the editor workspace is the parent `ekcx/` folder, see `ekcx/AGENTS.md` there too.
+
+If you notice AI make the same mistake multiple times, add a concise rule to [`AGENTS.md`](../AGENTS.md).

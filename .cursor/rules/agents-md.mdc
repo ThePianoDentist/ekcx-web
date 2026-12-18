@@ -1,0 +1,26 @@
+---
+description: Read and follow AGENTS.md every session
+alwaysApply: true
+---
+
+# Use repo AGENTS.md
+
+The agent contract is **[AGENTS.md](../../AGENTS.md)** at the repo root.
+
+## When to read it
+
+Use the **Read** tool on `AGENTS.md` at:
+
+- **Session start** (before planning or coding)
+- **Before `git push`** (with [pre-push](../skills/pre-push/SKILL.md))
+- **Before merge / PR completion / deploy guidance** (especially **Deploy**)
+
+Do not rely on memory or generic defaults if that file is not in context.
+
+## Non‑negotiables from Deploy
+
+- Merges to `staging` / `main` **auto-deploy** via GitHub Actions → `scripts/vps-deploy.sh` (`alembic upgrade head`, restart).
+- After merge to `staging` / `main`: **check** `deploy.yml` (`gh run list --workflow=deploy.yml`) before saying anything is live.
+- **Do not** tell the user to SSH, `git pull`, or `make db-upgrade` on staging/prod for **routine** merged work.
+
+If this rule and `AGENTS.md` disagree, **`AGENTS.md` wins**.
