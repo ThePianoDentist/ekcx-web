@@ -30,6 +30,12 @@
         {% if msg == "ingested" %}
         <p style="color: #15803d;">Confirmed — standings refreshed from ingested exports.</p>
         {% endif %}
+        {% if msg == "removed" %}
+        <p style="color: #15803d;">Export removed. On-disk copy archived under <code>.removed/</code> when present. You can upload this race again.</p>
+        {% endif %}
+        {% if error %}
+        <p style="color: #b91c1c;">{{ error }}</p>
+        {% endif %}
         <form method="get" action="/admin/results/" style="margin-bottom: 1em;">
           <input type="hidden" name="sort" value="{{ sort }}" />
           <input type="hidden" name="dir" value="{{ direction }}" />
@@ -56,7 +62,7 @@
               </th>
               <th style="padding: 6px;">Original</th>
               <th style="padding: 6px;">Latest</th>
-              <th style="padding: 6px;"></th>
+              <th style="padding: 6px;">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -84,13 +90,30 @@
                 <a href="/admin/results/exports/{{ row.export_id }}/download?version={{ row.latest_version }}">v{{ row.latest_version }}</a>
                 {% else %}—{% endif %}
               </td>
-              <td style="padding: 6px;">
+              <td style="padding: 6px; font-size: 0.88em; max-width: 22em;">
                 {% if row.export_id and row.ingest_status == "pending_review" %}
                 <a href="/admin/results/exports/{{ row.export_id }}/review?year={{ year }}">Review</a>
                 {% elif row.export_id %}
                 <a href="/admin/results/exports/{{ row.export_id }}/placements?year={{ year }}">Placements</a>
                 ·
                 <a href="/admin/results/exports/{{ row.export_id }}/names?year={{ year }}">Names</a>
+                {% endif %}
+                {% if row.export_id %}
+                <form method="post" action="/admin/results/exports/{{ row.export_id }}/remove" style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #eee;">
+                  <input type="hidden" name="year" value="{{ year }}" />
+                  {% if row.ingest_status == "ingested" %}
+                  <label style="display: block; margin-bottom: 4px;">
+                    <input type="checkbox" name="confirm_overwrite" value="yes" required />
+                    Remove from season standings
+                  </label>
+                  {% else %}
+                  <label style="display: block; margin-bottom: 4px;">
+                    <input type="checkbox" name="confirm_remove" value="yes" required />
+                    Remove this export
+                  </label>
+                  {% endif %}
+                  <button type="submit" style="color: #b91c1c; border: 1px solid #fecaca; background: #fef2f2; padding: 2px 8px; cursor: pointer;">Remove</button>
+                </form>
                 {% endif %}
               </td>
             </tr>

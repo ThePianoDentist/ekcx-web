@@ -18,9 +18,7 @@ class ResultExport(Base):
     """CrossMgr file body as CSV text (licence columns already removed)."""
 
     __tablename__ = "result_exports"
-    __table_args__ = (
-        UniqueConstraint("event_id", "filename", name="uq_result_exports_event_filename"),
-    )
+    __table_args__ = ()
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     event_id: Mapped[int] = mapped_column(
@@ -37,6 +35,7 @@ class ResultExport(Base):
         server_default="stored",
     )
     previous_csv_text: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    removed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
     event: Mapped["Event"] = relationship(back_populates="result_exports")
     versions: Mapped[List["ResultExportVersion"]] = relationship(

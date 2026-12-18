@@ -23,7 +23,7 @@ from app.participants.domain.name_normalisation import (
 from app.participants.domain.rule_scope import sync_ingest_scopes_from_review
 from app.results.data import repository
 from app.results.data.models import ResultExport
-from app.results.data.repository import INGEST_STATUS_INGESTED
+from app.results.data.repository import INGEST_STATUS_INGESTED, active_exports_clause
 from app.results.domain.collect_exports import IngestError, collect_results_from_exports
 from app.results.domain.exports import (
     ExportError,
@@ -34,6 +34,7 @@ from app.results.domain.exports import (
     store_upload,
     versioned_csv_filename,
 )
+from app.results.domain.remove_export import remove_export
 from app.results.domain.ingest_review import (
     ConfirmValidationError,
     apply_maps_to_csv,
@@ -94,6 +95,7 @@ async def results_index(
     finally:
         session.close()
     msg = request.query_params.get("msg")
+    error = request.query_params.get("error")
     return templates.TemplateResponse(
         request=request,
         name="admin/results_index.html",
@@ -101,10 +103,53 @@ async def results_index(
             "year": year,
             "rows": rows,
             "msg": msg,
+            "error": error,
             "db_error": db_error,
             "sort": list_sort,
             "direction": list_direction,
         },
+    )
+
+
+@router.post("/exports/{export_id}/remove")
+async def export_remove(
+    export_id: int,
+    year: int = Form(...),
+    confirm_remove: str | None = Form(None),
+    confirm_overwrite: str | None = Form(None),
+):
+    factory = get_session_factory()
+    session = factory()
+    try:
+        export = repository.get_export(session, export_id)
+        if export is None:
+            return Response(status_code=404, content="Not found")
+        session.refresh(export, attribute_names=["event"])
+        remove_export(
+            session,
+            export,
+            year,
+            confirm_remove=confirm_remove,
+            confirm_overwrite=confirm_overwrite,
+        )
+        session.commit()
+    except ExportError as exc:
+        session.rollback()
+        return RedirectResponse(
+            url=f"/admin/results/?year={year}&error={quote(exc.message)}",
+            status_code=303,
+        )
+    except (IngestError, OperationalError):
+        session.rollback()
+        return RedirectResponse(
+            url=f"/admin/results/?year={year}&error=Could+not+refresh+standings",
+            status_code=303,
+        )
+    finally:
+        session.close()
+    return RedirectResponse(
+        url=f"/admin/results/?year={year}&msg=removed",
+        status_code=303,
     )
 
 
@@ -405,6 +450,7 @@ async def upload_submit(
             select(ResultExport).where(
                 ResultExport.event_id == event.id,
                 ResultExport.filename == name,
+                active_exports_clause(),
             )
         )
         if (
