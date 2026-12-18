@@ -14,6 +14,10 @@ INGEST_STATUS_PENDING_REVIEW = "pending_review"
 INGEST_STATUS_INGESTED = "ingested"
 
 
+def active_exports_clause():
+    return ResultExport.removed_at.is_(None)
+
+
 def find_event(session: Session, year: int, round_number: int) -> Optional[Event]:
     return session.scalar(
         select(Event).where(Event.year == year, Event.round_number == round_number)
@@ -25,7 +29,7 @@ def latest_uploaded_round(session: Session, year: int) -> Optional[int]:
         select(func.max(Event.round_number))
         .select_from(Event)
         .join(ResultExport, ResultExport.event_id == Event.id)
-        .where(Event.year == year)
+        .where(Event.year == year, active_exports_clause())
     )
     if value is None:
         return None
@@ -38,7 +42,11 @@ def prior_uploaded_round(session: Session, year: int, before_round: int) -> Opti
         select(func.max(Event.round_number))
         .select_from(Event)
         .join(ResultExport, ResultExport.event_id == Event.id)
-        .where(Event.year == year, Event.round_number < before_round)
+        .where(
+            Event.year == year,
+            Event.round_number < before_round,
+            active_exports_clause(),
+        )
     )
     if value is None:
         return None
@@ -47,7 +55,12 @@ def prior_uploaded_round(session: Session, year: int, before_round: int) -> Opti
 
 def exports_for_event(session: Session, event_id: int) -> list[ResultExport]:
     return list(
-        session.scalars(select(ResultExport).where(ResultExport.event_id == event_id))
+        session.scalars(
+            select(ResultExport).where(
+                ResultExport.event_id == event_id,
+                active_exports_clause(),
+            )
+        )
     )
 
 
@@ -55,14 +68,17 @@ def list_exports_for_year(session: Session, year: int) -> list[tuple[ResultExpor
     rows = session.execute(
         select(ResultExport, Event)
         .join(Event, ResultExport.event_id == Event.id)
-        .where(Event.year == year)
+        .where(Event.year == year, active_exports_clause())
         .order_by(Event.round_number, ResultExport.filename)
     ).all()
     return [(row[0], row[1]) for row in rows]
 
 
 def get_export(session: Session, export_id: int) -> Optional[ResultExport]:
-    return session.get(ResultExport, export_id)
+    export = session.get(ResultExport, export_id)
+    if export is None or export.removed_at is not None:
+        return None
+    return export
 
 
 def upsert_export(
@@ -75,6 +91,7 @@ def upsert_export(
         select(ResultExport).where(
             ResultExport.event_id == event_id,
             ResultExport.filename == filename,
+            active_exports_clause(),
         )
     )
     now = datetime.utcnow()
@@ -170,4 +187,9 @@ def mark_exports_ingested(session: Session, year: int) -> None:
     """Mark every export for a season ingested (backfill / scripts)."""
     for export, _event in list_exports_for_year(session, year):
         export.ingest_status = INGEST_STATUS_INGESTED
+    session.flush()
+
+
+def soft_remove_export(session: Session, export: ResultExport) -> None:
+    export.removed_at = datetime.utcnow()
     session.flush()

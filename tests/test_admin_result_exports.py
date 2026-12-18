@@ -15,6 +15,9 @@ from sqlalchemy import func, select
 from app.db import session as db_session
 from app.events.data.models import Event
 from app.results.data.models import ResultExport, ResultExportVersion
+from app.results.data.repository import INGEST_STATUS_INGESTED, mark_export_ingested
+from app.standings.data.models import Standing
+from app.standings.domain.refresh_from_exports import refresh_season_from_exports
 from app.users.data import repository
 from app.users.domain.auth import hash_password, normalize_email
 
@@ -287,3 +290,115 @@ def test_upload_rejects_second_file_for_the_same_race(client: TestClient):
     with factory() as session:
         names = set(session.scalars(select(ResultExport.filename)).all())
     assert names == {"sandwich_women.csv", "sandwich_v40.csv"}
+
+
+def test_remove_pending_export_frees_race_category(client: TestClient, admin_env):
+    client.post(
+        "/admin/results/upload",
+        data={"year": "2026", "round_number": "1"},
+        files={"file": ("sandwich_women.csv", _CSV.encode(), "text/csv")},
+        follow_redirects=False,
+    )
+    blocked = client.post(
+        "/admin/results/upload",
+        data={"year": "2026", "round_number": "1"},
+        files={"file": ("sandwich_elite_women.csv", _CSV.encode(), "text/csv")},
+    )
+    assert blocked.status_code == 400
+
+    factory = db_session.create_session_factory()
+    with factory() as session:
+        export = session.scalar(
+            select(ResultExport).where(ResultExport.filename == "sandwich_women.csv")
+        )
+        assert export is not None
+        export_id = export.id
+
+    removed = client.post(
+        f"/admin/results/exports/{export_id}/remove",
+        data={"year": "2026", "confirm_remove": "yes"},
+        follow_redirects=False,
+    )
+    assert removed.status_code == 303
+
+    retry = client.post(
+        "/admin/results/upload",
+        data={"year": "2026", "round_number": "1"},
+        files={"file": ("sandwich_elite_women.csv", _CSV.encode(), "text/csv")},
+        follow_redirects=False,
+    )
+    assert retry.status_code == 303
+
+    with factory() as session:
+        active = {
+            row.filename
+            for row in session.scalars(
+                select(ResultExport).where(ResultExport.removed_at.is_(None))
+            )
+        }
+        assert active == {"sandwich_elite_women.csv"}
+
+
+def test_remove_archives_on_disk_file(client: TestClient, admin_env):
+    results_root, _ = admin_env
+    client.post(
+        "/admin/results/upload",
+        data={"year": "2026", "round_number": "1"},
+        files={"file": ("archive_me.csv", _CSV.encode(), "text/csv")},
+        follow_redirects=False,
+    )
+    assert (results_root / "2026" / "1" / "archive_me.csv").is_file()
+
+    factory = db_session.create_session_factory()
+    with factory() as session:
+        export = session.scalar(select(ResultExport).where(ResultExport.filename == "archive_me.csv"))
+        assert export is not None
+        export_id = export.id
+
+    client.post(
+        f"/admin/results/exports/{export_id}/remove",
+        data={"year": "2026", "confirm_remove": "yes"},
+        follow_redirects=False,
+    )
+
+    assert not (results_root / "2026" / "1" / "archive_me.csv").is_file()
+    removed_dir = results_root / "2026" / "1" / ".removed"
+    assert removed_dir.is_dir()
+    archived = list(removed_dir.glob(f"{export_id}_*_archive_me.csv"))
+    assert len(archived) == 1
+
+
+def test_remove_ingested_export_refreshes_standings(client: TestClient, admin_env):
+    client.post(
+        "/admin/results/upload",
+        data={"year": "2026", "round_number": "1"},
+        files={"file": ("senior_open.csv", _CSV.encode(), "text/csv")},
+        follow_redirects=False,
+    )
+    factory = db_session.create_session_factory()
+    with factory() as session:
+        export = session.scalar(select(ResultExport).where(ResultExport.filename == "senior_open.csv"))
+        assert export is not None
+        mark_export_ingested(session, export)
+        refresh_season_from_exports(session, 2026)
+        session.commit()
+        export_id = export.id
+        standing_count = session.scalar(select(func.count()).select_from(Standing))
+
+    assert standing_count and standing_count > 0
+
+    client.post(
+        f"/admin/results/exports/{export_id}/remove",
+        data={"year": "2026", "confirm_overwrite": "yes"},
+        follow_redirects=False,
+    )
+
+    with factory() as session:
+        remaining = session.scalar(
+            select(ResultExport).where(
+                ResultExport.removed_at.is_(None),
+                ResultExport.ingest_status == INGEST_STATUS_INGESTED,
+            )
+        )
+        assert remaining is None
+        assert session.scalar(select(func.count()).select_from(Standing)) == 0

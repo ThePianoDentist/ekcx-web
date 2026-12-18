@@ -11,7 +11,7 @@ from app.results.data import repository
 from app.results.data.models import ResultExport
 from app.results.data.paths import get_results_root
 from app.results.domain.category_from_filename import determine_category_from_filename
-from app.results.domain.raw_export import file_to_sanitized_csv, round_export_paths
+from app.results.domain.raw_export import file_to_sanitized_csv
 
 ALLOWED_SUFFIXES = {".csv", ".xlsx"}
 
@@ -193,68 +193,31 @@ def list_exports_for_season(
     sort: str = "uploaded",
     direction: str = "desc",
 ) -> list[ExportListingRow]:
-    root = results_root or get_results_root()
+    """Active (non-removed) result_exports for a season. DB rows only — not disk orphans."""
+    _ = results_root
     db_rows = repository.list_exports_for_year(session, year)
     bounds = repository.csv_version_bounds(session, [export.id for export, _event in db_rows])
-    by_key: dict[tuple[int, str], ExportListingRow] = {}
+    rows: list[ExportListingRow] = []
 
     for export, event in db_rows:
         original_version, latest_version = bounds.get(export.id, (None, None))
-        key = (event.round_number, export.filename)
-        by_key[key] = ExportListingRow(
-            round_number=event.round_number,
-            filename=export.filename,
-            on_disk=False,
-            in_db=True,
-            export_id=export.id,
-            uploaded_at=export.uploaded_at,
-            ingest_status=export.ingest_status,
-            event_name=event.name,
-            standings_category=standings_category_for_filename(export.filename),
-            original_version=original_version,
-            latest_version=latest_version,
+        rows.append(
+            ExportListingRow(
+                round_number=event.round_number,
+                filename=export.filename,
+                on_disk=False,
+                in_db=True,
+                export_id=export.id,
+                uploaded_at=export.uploaded_at,
+                ingest_status=export.ingest_status,
+                event_name=event.name,
+                standings_category=standings_category_for_filename(export.filename),
+                original_version=original_version,
+                latest_version=latest_version,
+            )
         )
 
-    season_dir = root / str(year)
-    round_numbers = {row.round_number for row in by_key.values()}
-    if season_dir.is_dir():
-        for item in season_dir.iterdir():
-            if item.is_dir() and item.name.isdigit():
-                round_numbers.add(int(item.name))
-
-    for round_num in sorted(round_numbers):
-        for path in round_export_paths(season_dir, round_num):
-            key = (round_num, path.name)
-            on_disk = path.is_file()
-            if key in by_key:
-                row = by_key[key]
-                by_key[key] = ExportListingRow(
-                    round_number=row.round_number,
-                    filename=row.filename,
-                    on_disk=on_disk,
-                    in_db=row.in_db,
-                    export_id=row.export_id,
-                    uploaded_at=row.uploaded_at,
-                    ingest_status=row.ingest_status,
-                    event_name=row.event_name,
-                    standings_category=row.standings_category,
-                    original_version=row.original_version,
-                    latest_version=row.latest_version,
-                )
-            else:
-                by_key[key] = ExportListingRow(
-                    round_number=round_num,
-                    filename=path.name,
-                    on_disk=on_disk,
-                    in_db=False,
-                    export_id=None,
-                    uploaded_at=None,
-                    ingest_status=None,
-                    event_name=None,
-                    standings_category=standings_category_for_filename(path.name),
-                )
-
-    return sort_export_listing_rows(list(by_key.values()), sort=sort, direction=direction)
+    return sort_export_listing_rows(rows, sort=sort, direction=direction)
 
 
 def store_export_from_path(
